@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import enum
+import logging
 import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
-import logging
+
+from . import config
 
 _log = logging.getLogger("audiolla.jobs")
 
@@ -23,6 +25,9 @@ class JobStatus(str, enum.Enum):
     completed = "completed"
     failed = "failed"
     cancelled = "cancelled"
+
+
+_TERMINAL_STATES = {JobStatus.completed, JobStatus.failed, JobStatus.cancelled}
 
 
 @dataclass
@@ -61,8 +66,11 @@ class Job:
 
 
 class JobQueue:
-    def __init__(self) -> None:
+    def __init__(self, max_concurrent: int = config.JOB_MAX_CONCURRENT) -> None:
+        if max_concurrent < 1:
+            raise ValueError("max_concurrent must be at least 1")
         self._jobs: dict[str, Job] = {}
+        self._slots = asyncio.Semaphore(max_concurrent)
 
     @staticmethod
     def new_id() -> str:
@@ -89,13 +97,14 @@ class JobQueue:
         return job
 
     async def _run(self, job: Job, coro_fn: Callable[[], Awaitable[Any]]) -> None:
-        job.status = JobStatus.running
-        job.started_at = time.time()
-        _log.info("job %s started: endpoint=%s", job.id, job.endpoint)
         try:
-            result = await coro_fn()
-            job.result = result if isinstance(result, dict) else {"value": result}
-            job.status = JobStatus.completed
+            async with self._slots:
+                job.status = JobStatus.running
+                job.started_at = time.time()
+                _log.info("job %s started: endpoint=%s", job.id, job.endpoint)
+                result = await coro_fn()
+                job.result = result if isinstance(result, dict) else {"value": result}
+                job.status = JobStatus.completed
         except asyncio.CancelledError:
             job.status = JobStatus.cancelled
             _log.warning("job %s cancelled (endpoint=%s)", job.id, job.endpoint)
@@ -110,7 +119,8 @@ class JobQueue:
                 exc,
             )
         finally:
-            job.completed_at = time.time()
+            if job.completed_at is None:
+                job.completed_at = time.time()
             duration = (
                 round(job.completed_at - job.started_at, 3)
                 if job.started_at else 0.0
@@ -170,10 +180,18 @@ class JobQueue:
         if job is None:
             return False
         task = job._task
-        if task is None or task.done():
+        if task is None or task.done() or job.status in _TERMINAL_STATES:
             return False
+        if job.status == JobStatus.pending:
+            job.status = JobStatus.cancelled
+            job.completed_at = time.time()
         task.cancel()
         return True
+
+    async def delete_terminal(self, job_id: str) -> None:
+        job = self._jobs.get(job_id)
+        if job is not None and job.status in _TERMINAL_STATES:
+            del self._jobs[job_id]
 
     async def get(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)
@@ -190,11 +208,10 @@ class JobQueue:
 
     async def cleanup(self, ttl_seconds: float) -> int:
         now = time.time()
-        terminal = {JobStatus.completed, JobStatus.failed, JobStatus.cancelled}
         to_delete = [
             jid
             for jid, job in self._jobs.items()
-            if job.status in terminal
+            if job.status in _TERMINAL_STATES
             and job.completed_at is not None
             and (now - job.completed_at) > ttl_seconds
         ]

@@ -13,7 +13,7 @@ Prefix: PY.
 
 - **PY4:** Read environment variables in `src/audiolla/config.py`, once, at import, into typed module constants (`AUDIOLLA_ENGINE_TTL` becomes `ENGINE_IDLE_TIMEOUT_SECONDS`). Other modules import `config` and read the constant. Existing exceptions: `LOG_LEVEL` in `logging.py` and `engines/uvr_separator.py`, `AUDIOLLA_ENABLE_NONCOMMERCIAL` in `engines/music_gen.py`, `HUGGINGFACE_TOKEN` in `engines/diarize_pyannote_engine.py`. Do not add more.
 - **PY5:** New settings use the `AUDIOLLA_` prefix and the existing parsers: `_int_env`, `_float_env`, `_list_env` (comma-separated, trimmed, empties dropped), `_duration_env` (seconds or Go-style `3h30m5s`), `_bool_env` (`1/0`, `true/false`, `yes/no`, `on/off`, empty means the default).
-- **PY6:** A bad value stops startup with a `ValueError` naming the variable and what it accepts (`AUDIOLLA_DEVICE`, `AUDIOLLA_FETCH_MODE`, `AUDIOLLA_SWEEPER_INTERVAL`). Never fall back to the default on a bad value. A setting that is parsed must also be used; `AUDIOLLA_LOAD_TIMEOUT` and `AUDIOLLA_JOB_MAX_CONCURRENT` currently are not.
+- **PY6:** A bad value stops startup with a `ValueError` naming the variable and what it accepts (`AUDIOLLA_DEVICE`, `AUDIOLLA_FETCH_MODE`, `AUDIOLLA_SWEEPER_INTERVAL`). Never fall back to the default on a bad value. A setting that is parsed must also be used; `AUDIOLLA_LOAD_TIMEOUT` is a known exception.
 
 ## Engines versus functions
 

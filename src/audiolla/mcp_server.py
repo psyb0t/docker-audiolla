@@ -1400,9 +1400,12 @@ def build_mcp_server(
         file_path: str | None = None,
         file_url: str | None = None,
         top_k: int = 10,
+        window_seconds: int = 8,
     ) -> dict[str, Any]:
-        """Audio tagging via Audio Spectrogram Transformer — returns top-K
-        AudioSet class labels with confidence scores. Requires HF model cache."""
+        """Score AudioSet labels such as laughter, speech and music across a
+        recording. Returns ranked labels and timestamped windows. Windows
+        are 8 seconds by default, overlap by half, and can be set to 1 to 10
+        seconds with window_seconds. Uses the ast-tag engine."""
         from .engines import is_tag_engine  # noqa: PLC0415
 
         raw, name = await _load_input(file_path, file_url)
@@ -1410,7 +1413,7 @@ def build_mcp_server(
         if eng is None or not is_tag_engine(eng):
             raise ValueError("ast-tag engine not configured")
         try:
-            return await eng.tag(raw, name, top_k=top_k)
+            return await eng.tag(raw, name, top_k=top_k, window_seconds=window_seconds)
         except AudioConversionError as exc:
             raise ValueError(str(exc)) from exc
 

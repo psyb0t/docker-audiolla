@@ -5,14 +5,17 @@ From v1.0.0 onward the REST API is stable — breaking changes will be major
 bumps and called out explicitly; minor bumps are additive, patch bumps are
 docs / build / fixes only.
 
-## [Unreleased]
+## v3.0.0. 2026-12-10
 
-- Add `AUDIOLLA_MODEL_DOWNLOAD` to choose when missing weights download. Unset keeps the current Demucs prefetch.
+Audio tagging now covers the full recording and returns timestamped scores. Retune thresholds calibrated on earlier scores. If a recording needs more than 240 windows, increase `window_seconds` up to 10 or split the recording.
 
-- Stop model workers on `POST /v1/unload` to release their model memory and CUDA contexts. Return 409 while inference is active.
-
-- Use the OpenAPI-generated REST reference for endpoint details. Keep workflows and deployment guidance in the guides.
-- Explain what each REST operation does and provide example requests for every JSON body, including single-stem and ZIP separation.
+- Return eight-second, half-overlapping windows by default in REST and MCP. Each label gets an independent score. The recording-wide ranking uses each label's highest score across all windows.
+- Run REST tagging in the background with `async_job: true` and poll the returned `status_url` for the JSON result.
+- Enforce `AUDIOLLA_JOB_MAX_CONCURRENT` (eight by default, minimum one). Queued jobs stay pending and can be cancelled before they start.
+- Correct the REST reference for jobs and batch results. Submissions return `job_id`, job records use `id`, and batch responses wrap items in `results`.
+- Set `AUDIOLLA_MODEL_DOWNLOAD` to choose between startup and first-use downloads. Leave it unset to keep startup prefetch for Demucs.
+- Release model memory and CUDA contexts with `POST /v1/unload`. The endpoint returns 409 during active inference.
+- Document every REST request body in the API reference, including single-stem and ZIP separation.
 
 ## v2.0.3. 2026-11-26
 

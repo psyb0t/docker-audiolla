@@ -186,6 +186,8 @@ HUGGINGFACE_TOKEN: str = os.environ.get("HUGGINGFACE_TOKEN", "")
 
 JOB_TTL_SECONDS: float = _duration_env("AUDIOLLA_JOB_TTL", 3600.0)
 JOB_MAX_CONCURRENT: int = _int_env("AUDIOLLA_JOB_MAX_CONCURRENT", 8)
+if JOB_MAX_CONCURRENT < 1:
+    raise ValueError("AUDIOLLA_JOB_MAX_CONCURRENT must be at least 1")
 
 _VALID_EXECUTORS = frozenset(
     {

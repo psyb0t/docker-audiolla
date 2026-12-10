@@ -61,7 +61,7 @@ These control `file_url` inputs and `output_url` uploads. [Remote URLs](files.md
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `AUDIOLLA_JOB_TTL` | `3600` | Duration a finished job stays queryable before the job sweeper removes it. The sweeper runs every 300 seconds. |
-| `AUDIOLLA_JOB_MAX_CONCURRENT` | `8` | Parsed at startup; nothing in the current code enforces it. |
+| `AUDIOLLA_JOB_MAX_CONCURRENT` | `8` | Maximum running background jobs per server process. Must be at least one. |
 
 ## Logging
 

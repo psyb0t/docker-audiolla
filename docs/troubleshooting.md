@@ -24,6 +24,7 @@ audiolla checks its configuration before it serves anything and exits on a bad v
 | `AUDIOLLA_SWEEPER_INTERVAL must be finite and greater than zero` | `0` or a negative interval. |
 | `<NAME>='...' must be seconds (e.g. 600) or Go-style duration like '3h30m5s', '45m', '90s'` | A duration variable has an unparsable value. |
 | `<NAME>='...' is not an integer` | `AUDIOLLA_MAX_UPLOAD_BYTES`, `AUDIOLLA_FETCH_MAX_REDIRECTS` or `AUDIOLLA_JOB_MAX_CONCURRENT` is not a whole number. |
+| `AUDIOLLA_JOB_MAX_CONCURRENT must be at least 1` | Set the background job limit to a positive integer. |
 | `engines.json not found at <path>` | `AUDIOLLA_ENGINES_FILE` points at a missing file. |
 | `<path>: engine '<slug>' executor='<x>' must be one of [...]` | A custom registry uses an executor audiolla does not have. See [registry format](engines.md#registry-format). |
 | `AUDIOLLA_ENABLED_ENGINES references unknown slug(s) [...]` | Same as the entrypoint message, raised by the server when `entrypoint.sh` was bypassed. |
@@ -34,6 +35,7 @@ A Demucs download failure does not stop startup. It logs `[entrypoint] WARN: dem
 
 | Status and message | Cause and fix |
 | --- | --- |
+| 400 `tagging needs more than 240 windows; choose a longer window or split the recording` | Increase `window_seconds` up to 10 or tag the recording in pieces. |
 | 401 `missing Authorization: Bearer header` or `invalid bearer token` | Auth is on. Send `-H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN"`. |
 | 400 `must provide exactly one of: file_path, file_url` | The body has no input, or the field name is wrong. |
 | 400 `file_path and file_url are mutually exclusive` | Send one of the two. |

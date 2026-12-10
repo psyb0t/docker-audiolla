@@ -56,7 +56,7 @@ The user has audiolla running and asks you to:
 - Measure or normalize integrated LUFS (`/v1/audio/normalize` with `target_lufs`)
 - **Loudness curve** — RMS envelope over time (`/v1/audio/loudness/curve`)
 - Stage files server-side, then operate on them via `file_path`
-- **Tag** audio (AudioSet labels), **embed** (CLAP 512-dim), **classify** (zero-shot label list), **similar** (cosine between two tracks)
+- **Tag** audio (AudioSet labels and timestamped windows), **embed** (CLAP 512-dim), **classify** (zero-shot label list), **similar** (cosine between two tracks)
 - Read or write ID3/Vorbis/FLAC **metadata** (mutagen)
 - **DJ-prep** — BPM + key + Camelot + LUFS in one call
 - Compose / inspect / transform / render MIDI; **quantize**, **humanize**, **drum patterns**, **chords-to-MIDI**

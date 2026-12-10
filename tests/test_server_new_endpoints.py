@@ -1135,3 +1135,23 @@ def test_diarize_400_for_wrong_engine_type():
 
     assert r.status_code == 400
     assert "diarization" in r.json()["detail"].lower()
+
+
+def test_batch_keeps_indexed_results_matching_openapi(tmp_path, monkeypatch):
+    monkeypatch.setattr(_server_mod.config, "FILES_DIR", tmp_path / "files")
+    with (
+        patch.object(_server_mod, "MCP_SERVER", _noop_mcp()),
+        TestClient(_server_mod.app) as client,
+    ):
+        response = client.post("/v1/batch", json=[12, {"op": ["trim"]}, {"op": "trim"}])
+        assert response.status_code == 200
+        details = response.json()["results"]
+        assert [item["index"] for item in details] == [0, 1, 2]
+        assert details[1]["error"] == "operation name must be a string"
+        assert details[2]["op"] == "trim"
+
+        spec = client.get("/openapi.json").json()
+        response_schema = spec["paths"]["/v1/batch"]["post"]["responses"]["200"]
+        schema = response_schema["content"]["application/json"]["schema"]
+        assert schema["required"] == ["results"]
+        assert schema["properties"]["results"]["items"]["required"] == ["index"]

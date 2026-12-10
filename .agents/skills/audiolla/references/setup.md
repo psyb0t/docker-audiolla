@@ -65,7 +65,7 @@ All config is via environment variables passed at `docker run`:
 | `AUDIOLLA_ENABLE_NONCOMMERCIAL` | `false` | opt-in gate (`1`/`true`/`yes`/`on`) required to use CC-BY-NC-licensed `musicgen-small` / `musicgen-medium` weights |
 | `AUDIOLLA_LOAD_TIMEOUT` | `300` | parsed and validated at startup; not enforced anywhere in the current build |
 | `AUDIOLLA_JOB_TTL` | `3600` | seconds a completed/failed async job's record is retained before eviction |
-| `AUDIOLLA_JOB_MAX_CONCURRENT` | `8` | parsed at startup for future async-job concurrency limiting; not yet enforced anywhere in the current build |
+| `AUDIOLLA_JOB_MAX_CONCURRENT` | `8` | maximum running background jobs per server process, with a minimum of one |
 
 ### Authentication
 

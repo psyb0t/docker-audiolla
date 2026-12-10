@@ -32,7 +32,7 @@ No account. No subscription. No per-minute billing. No vendor lock-in. `docker r
 |--|--|
 | **Stems and restoration** | Demucs (4 and 6 stems), UVR BS-Roformer and MelBand Roformer (de-reverb, de-echo, de-noise, karaoke, vocals), HPSS, remix, declip, dehum, spectral noise reduction |
 | **Mastering and effects** | matchering reference mastering, pedalboard chains, 24 pedalboard effects, SoX transforms, multiband compression, transient shaping, de-essing, sidechain ducking, convolution reverb, EQ, pan, stereo width, mid/side |
-| **Analysis** | BPM, key, chords, LUFS, loudness curves, beats, onsets, melody, segments, silence, fingerprints, AudioSet tags, CLAP embeddings and zero-shot labels, clipping, stereo field, loop points, DJ prep |
+| **Analysis** | BPM, key, chords, LUFS, loudness curves, beats, onsets, melody, segments, silence, fingerprints, timestamped AudioSet tags, CLAP embeddings and zero-shot labels, clipping, stereo field, loop points, DJ prep |
 | **Speech** | DeepFilterNet enhancement, silero-vad voice activity, pyannote speaker diarization |
 | **Editing** | Trim, mix, concat, speed, convert, fade, reverse, loop, split, beat slicing, thumbnails, time-stretch, pitch shift, BPM and key matching, tags, spectrogram and waveform images, spectrum videos |
 | **MIDI** | basic-pitch audio to MIDI, compose from JSON, drum patterns, chords to MIDI, inspect, transform, quantize, humanize, fluidsynth rendering |

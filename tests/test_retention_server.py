@@ -147,10 +147,10 @@ async def test_submit_job_protects_after_202(tmp_path, monkeypatch):
 
     async def response():
         await finish.wait()
-        return server.JSONResponse({"ok": True})
+        return {"ok": True}
 
     result = await server._submit_job(
-        response(), endpoint="test", webhook_url=None, job_id="test-job"
+        response, endpoint="test", webhook_url=None, job_id="test-job"
     )
     assert result.status_code == 202
     retention = FileRetention(path.parent)
@@ -158,5 +158,6 @@ async def test_submit_job_protects_after_202(tmp_path, monkeypatch):
     finish.set()
     job = await queue.get("test-job")
     await job._task
+    assert job.result == {"ok": True}
     await asyncio.sleep(0)
     assert await retention.sweep(1) == 1

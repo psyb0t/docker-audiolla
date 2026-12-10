@@ -148,7 +148,7 @@ See [workflows](workflows.md) and [jobs](jobs.md).
 | `loudness_curve` | RMS envelope over time (`hop_length`). |
 | `info` | ffprobe metadata. |
 | `fingerprint` | Chromaprint fingerprint (`analyze_seconds`, `return_raw`). |
-| `tag` | Top-K AudioSet labels (`top_k`). |
+| `tag` | Ranked AudioSet labels and timestamped windows. Defaults to eight-second windows. |
 | `embed` | 512-dim CLAP embedding; `query_text` adds a similarity score. |
 | `classify` | Zero-shot CLAP scores for your `labels`. |
 | `similar` | CLAP cosine similarity against `reference_file_path` or `reference_file_url`. |

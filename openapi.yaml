@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: audiolla
-  version: "2.0.3"
+  version: "3.0.0"
   description: |
     Self-hosted audio-production REST + MCP API. Stem separation,
     restoration, mastering, MIR analysis, DSP transforms, loudness,
@@ -248,12 +248,47 @@ components:
         size: { type: integer, description: "Size of the result in bytes." }
         output_format: { type: string, nullable: true, description: "Encoding for the written audio." }
 
+    JobStatus:
+      type: string
+      enum: [pending, running, completed, failed, cancelled]
+      description: Pending jobs are waiting for an execution slot.
+
     JobAcceptedResponse:
       type: object
-      required: [job_id, status_url]
+      required: [job_id, status, status_url]
       properties:
-        job_id: { type: string, description: "ID returned when the server accepts a background job." }
-        status_url: { type: string, format: uri, description: "URL to poll for the job state and result." }
+        job_id: { type: string, format: uuid, description: "ID assigned to the background job." }
+        status: { type: string, enum: [pending], description: "State at submission." }
+        status_url: { type: string, description: "Server-relative path to poll for the job state and result." }
+
+    JobRecord:
+      type: object
+      required: [id, endpoint, status, created_at]
+      properties:
+        id: { type: string, format: uuid, description: "Same ID as job_id in the submission response." }
+        endpoint: { type: string, description: "API path that created the job." }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        created_at: { type: number, description: "Submission time, in Unix seconds." }
+        started_at: { type: number, description: "Start time, in Unix seconds. Omitted until execution starts." }
+        completed_at: { type: number, description: "Terminal state time, in Unix seconds." }
+        result: { type: object, additionalProperties: true, description: "Operation-specific result for a completed job." }
+        error: { type: string, description: "Explanation for a failed job." }
+        webhook_url: { type: string, format: uri, description: "Configured completion callback, if provided." }
+        duration_sec: { type: number, minimum: 0, description: "Execution time in seconds for a completed job, excluding time spent waiting." }
+
+    JobCancelledResponse:
+      type: object
+      required: [job_id, cancelled]
+      properties:
+        job_id: { type: string, format: uuid }
+        cancelled: { type: boolean, const: true, description: "The cancellation request was accepted." }
+
+    JobDeletedResponse:
+      type: object
+      required: [job_id, deleted]
+      properties:
+        job_id: { type: string, format: uuid }
+        deleted: { type: boolean, const: true, description: "The terminal job record was removed." }
 
     NormalizeResponse:
       allOf:
@@ -796,9 +831,57 @@ components:
         - type: object
           properties:
             top_k:
-              description: "Maximum number of ranked labels to return."
+              description: "Maximum number of ranked labels to return per result or window."
               type: integer
+              minimum: 1
               default: 10
+            window_seconds:
+              description: "Length of each analysis window in seconds. Adjacent windows overlap by half. The final window ends at the recording boundary. At most 240 windows are accepted."
+              type: integer
+              minimum: 1
+              maximum: 10
+              default: 8
+            async_job:
+              description: "Queue the analysis and retrieve the same JSON result from the job status endpoint."
+              type: boolean
+              default: false
+
+    AudioTagScore:
+      type: object
+      required: [label, score]
+      properties:
+        label:
+          type: string
+          description: "AudioSet class name."
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: "Independent model score. Scores for different labels can be high at the same time and are not calibrated probabilities."
+
+    AudioTagWindow:
+      type: object
+      required: [start, end, tags]
+      properties:
+        start: { type: number, minimum: 0, description: "Window start, in seconds from the beginning of the recording." }
+        end: { type: number, minimum: 0, description: "Window end, in seconds from the beginning of the recording." }
+        tags:
+          type: array
+          items: { $ref: "#/components/schemas/AudioTagScore" }
+
+    AudioTagResponse:
+      type: object
+      required: [tags, duration, windows]
+      properties:
+        tags:
+          type: array
+          description: "Labels ranked by their highest score across analyzed windows."
+          items: { $ref: "#/components/schemas/AudioTagScore" }
+        duration: { type: number, minimum: 0, description: "Recording duration in seconds." }
+        windows:
+          type: array
+          description: "Chronological window results covering the recording."
+          items: { $ref: "#/components/schemas/AudioTagWindow" }
 
     AudioEmbedRequest:
       allOf:
@@ -2378,7 +2461,7 @@ paths:
         - "Audio Analysis"
       summary: "Tag an audio recording"
       operationId: tag
-      description: "Return ranked AudioSet labels and scores for content such as speech, instruments or environmental sounds."
+      description: "Score sounds such as speech, laughter, music or traffic. Returns ranked labels and timestamped windows across the recording. Use async_job for longer recordings."
       requestBody:
         required: true
         content:
@@ -2387,12 +2470,13 @@ paths:
             example:
               file_path: uploads/song.wav
               top_k: 5
+              async_job: true
       responses:
         "200":
-          description: JSON result.
+          description: Ranked labels and timestamped windows.
           content:
             application/json:
-              schema: { type: object }
+              schema: { $ref: "#/components/schemas/AudioTagResponse" }
         "202":
           description: Async job accepted.
           content:
@@ -2400,9 +2484,9 @@ paths:
               schema: { $ref: "#/components/schemas/JobAcceptedResponse" }
         "400": { $ref: "#/components/responses/400" }
         "401": { $ref: "#/components/responses/401" }
+        "409": { description: Audio engines are being unloaded. }
         "404": { $ref: "#/components/responses/404" }
         "413": { $ref: "#/components/responses/413" }
-        "415": { $ref: "#/components/responses/415" }
         "422": { $ref: "#/components/responses/422" }
         "500": { $ref: "#/components/responses/500" }
 
@@ -4131,8 +4215,22 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items: { type: object, additionalProperties: true }
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    description: "One entry per submitted operation, in request order."
+                    items:
+                      type: object
+                      required: [index]
+                      properties:
+                        index: { type: integer, minimum: 0, description: "Zero-based position in the request." }
+                        op: { type: string, description: "Requested operation, when supplied as a string." }
+                        status: { type: string, enum: [ok], description: "Present when the operation succeeds." }
+                        path: { type: string, description: "Staged output path, when requested." }
+                        size: { type: integer, minimum: 0, description: "Output size in bytes on success." }
+                        error: { type: string, description: "Explanation when the operation fails." }
         "400": { $ref: "#/components/responses/400" }
         "401": { $ref: "#/components/responses/401" }
         "413": { $ref: "#/components/responses/413" }
@@ -4394,6 +4492,11 @@ paths:
       summary: "List background jobs"
       operationId: listJobs
       description: "Return jobs tracked by the running server. Filter by status when you only need jobs in a particular state."
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+          description: "Filter by pending, running, completed, failed or cancelled. Unrecognized statuses return an empty list."
       responses:
         "200":
           description: Job list.
@@ -4401,10 +4504,11 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [jobs]
                 properties:
                   jobs:
                     type: array
-                    items: { type: object, additionalProperties: true }
+                    items: { $ref: "#/components/schemas/JobRecord" }
         "401": { $ref: "#/components/responses/401" }
 
   /v1/jobs/{job_id}:
@@ -4420,14 +4524,7 @@ paths:
           description: Job state.
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: true
-                properties:
-                  job_id: { type: string }
-                  status: { type: string, enum: [pending, running, completed, failed, cancelled] }
-                  result: { type: object, additionalProperties: true, nullable: true }
-                  error: { type: string, nullable: true }
+              schema: { $ref: "#/components/schemas/JobRecord" }
         "401": { $ref: "#/components/responses/401" }
         "404": { $ref: "#/components/responses/404" }
     delete:
@@ -4439,13 +4536,13 @@ paths:
         - $ref: "#/components/parameters/JobIdPath"
       responses:
         "200":
-          description: Job cancelled.
+          description: Cancellation accepted or terminal job record removed.
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  cancelled: { type: string }
+                oneOf:
+                  - $ref: "#/components/schemas/JobCancelledResponse"
+                  - $ref: "#/components/schemas/JobDeletedResponse"
         "401": { $ref: "#/components/responses/401" }
         "404": { $ref: "#/components/responses/404" }
 

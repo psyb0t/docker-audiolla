@@ -56,3 +56,29 @@ def test_tag_score_range(client: httpx.Client, staged_audio: str) -> None:
     assert r.status_code == 200, r.text
     for t in r.json()["tags"]:
         assert 0.0 <= t["score"] <= 1.0, t
+
+
+def test_tag_timeline(client: httpx.Client, staged_long_audio: str) -> None:
+    response = client.post(
+        "/v1/audio/tag",
+        json={"file_path": staged_long_audio, "top_k": 5},
+        timeout=120,
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["duration"] == 16
+    assert [(window["start"], window["end"]) for window in result["windows"]] == [
+        (0, 8),
+        (4, 12),
+        (8, 16),
+    ]
+    peaks: dict[str, float] = {}
+    for window in result["windows"]:
+        assert len(window["tags"]) == 5
+        for tag in window["tags"]:
+            assert 0.0 <= tag["score"] <= 1.0
+            label = tag["label"]
+            peaks[label] = max(peaks.get(label, 0), tag["score"])
+    assert len(result["tags"]) == 5
+    for tag in result["tags"]:
+        assert tag["score"] == peaks[tag["label"]]

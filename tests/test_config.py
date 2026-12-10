@@ -176,3 +176,9 @@ def test_files_ttl_rejects_invalid(monkeypatch, fake_registry, raw):
 def test_sweeper_interval_rejects_invalid(monkeypatch, fake_registry, raw):
     with pytest.raises(ValueError, match="AUDIOLLA_SWEEPER_INTERVAL"):
         _reload_config(monkeypatch, fake_registry, AUDIOLLA_SWEEPER_INTERVAL=raw)
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_job_max_concurrent_rejects_nonpositive_limits(monkeypatch, fake_registry, value):
+    with pytest.raises(ValueError, match="AUDIOLLA_JOB_MAX_CONCURRENT must be at least 1"):
+        _reload_config(monkeypatch, fake_registry, AUDIOLLA_JOB_MAX_CONCURRENT=value)

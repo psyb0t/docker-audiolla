@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import AnyUrl, BaseModel, Field, RootModel
 
@@ -126,12 +127,69 @@ class UrlOutputResponse(BaseModel):
     ] = None
 
 
+class JobStatus(Enum):
+    pending = 'pending'
+    running = 'running'
+    completed = 'completed'
+    failed = 'failed'
+    cancelled = 'cancelled'
+
+
 class JobAcceptedResponse(BaseModel):
-    job_id: Annotated[
-        str, Field(description='ID returned when the server accepts a background job.')
-    ]
+    job_id: Annotated[UUID, Field(description='ID assigned to the background job.')]
+    status: Annotated[Literal['pending'], Field(description='State at submission.')]
     status_url: Annotated[
-        AnyUrl, Field(description='URL to poll for the job state and result.')
+        str,
+        Field(description='Server-relative path to poll for the job state and result.'),
+    ]
+
+
+class JobRecord(BaseModel):
+    id: Annotated[
+        UUID, Field(description='Same ID as job_id in the submission response.')
+    ]
+    endpoint: Annotated[str, Field(description='API path that created the job.')]
+    status: JobStatus
+    created_at: Annotated[float, Field(description='Submission time, in Unix seconds.')]
+    started_at: Annotated[
+        float | None,
+        Field(
+            description='Start time, in Unix seconds. Omitted until execution starts.'
+        ),
+    ] = None
+    completed_at: Annotated[
+        float | None, Field(description='Terminal state time, in Unix seconds.')
+    ] = None
+    result: Annotated[
+        dict[str, Any] | None,
+        Field(description='Operation-specific result for a completed job.'),
+    ] = None
+    error: Annotated[str | None, Field(description='Explanation for a failed job.')] = (
+        None
+    )
+    webhook_url: Annotated[
+        AnyUrl | None, Field(description='Configured completion callback, if provided.')
+    ] = None
+    duration_sec: Annotated[
+        float | None,
+        Field(
+            description='Execution time in seconds for a completed job, excluding time spent waiting.',
+            ge=0.0,
+        ),
+    ] = None
+
+
+class JobCancelledResponse(BaseModel):
+    job_id: UUID
+    cancelled: Annotated[
+        Literal[True], Field(description='The cancellation request was accepted.')
+    ]
+
+
+class JobDeletedResponse(BaseModel):
+    job_id: UUID
+    deleted: Annotated[
+        Literal[True], Field(description='The terminal job record was removed.')
     ]
 
 
@@ -605,8 +663,72 @@ class AudioStretchRequest(BaseAudioInputRequest, BaseAudioOutputRequest):
 
 class AudioTagRequest(BaseAudioInputRequest):
     top_k: Annotated[
-        int, Field(description='Maximum number of ranked labels to return.')
+        int,
+        Field(
+            description='Maximum number of ranked labels to return per result or window.',
+            ge=1,
+        ),
     ] = 10
+    window_seconds: Annotated[
+        int,
+        Field(
+            description='Length of each analysis window in seconds. Adjacent windows overlap by half. The final window ends at the recording boundary. At most 240 windows are accepted.',
+            ge=1,
+            le=10,
+        ),
+    ] = 8
+    async_job: Annotated[
+        bool,
+        Field(
+            description='Queue the analysis and retrieve the same JSON result from the job status endpoint.'
+        ),
+    ] = False
+
+
+class AudioTagScore(BaseModel):
+    label: Annotated[str, Field(description='AudioSet class name.')]
+    score: Annotated[
+        float,
+        Field(
+            description='Independent model score. Scores for different labels can be high at the same time and are not calibrated probabilities.',
+            ge=0.0,
+            le=1.0,
+        ),
+    ]
+
+
+class AudioTagWindow(BaseModel):
+    start: Annotated[
+        float,
+        Field(
+            description='Window start, in seconds from the beginning of the recording.',
+            ge=0.0,
+        ),
+    ]
+    end: Annotated[
+        float,
+        Field(
+            description='Window end, in seconds from the beginning of the recording.',
+            ge=0.0,
+        ),
+    ]
+    tags: list[AudioTagScore]
+
+
+class AudioTagResponse(BaseModel):
+    tags: Annotated[
+        list[AudioTagScore],
+        Field(
+            description='Labels ranked by their highest score across analyzed windows.'
+        ),
+    ]
+    duration: Annotated[
+        float, Field(description='Recording duration in seconds.', ge=0.0)
+    ]
+    windows: Annotated[
+        list[AudioTagWindow],
+        Field(description='Chronological window results covering the recording.'),
+    ]
 
 
 class AudioEmbedRequest(BaseAudioInputRequest):

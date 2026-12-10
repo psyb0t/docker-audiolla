@@ -52,7 +52,19 @@ API reference: [Get a loudness curve](/reference/loudness-curve/).
 
 ## Audio tagging
 
-Use the AudioSet label vocabulary to identify common sounds such as speech or instruments. The model weights download on first use unless already cached.
+Use AudioSet labels to find sounds such as laughter, speech, instruments or traffic. The model weights download on first use unless already cached. Each label has its own score between zero and one. Speech and laughter can both score high in the same window. Treat scores as evidence and tune any decision threshold on recordings like yours.
+
+Audiolla decodes the recording once and returns each window's start, end and ranked tags. Windows are eight seconds long by default and overlap by half. Set `window_seconds` from 1 to 10 to change the window length. Top-level tags rank each label by its highest score across the recording. A two-minute recording returns 29 windows with the default settings. Requests that need more than 240 windows are rejected. Increase the window length or split the recording.
+
+For a longer recording, send this JSON to `POST /v1/audio/tag` and poll the returned `status_url`. The completed job's `result` has the same shape as the synchronous response.
+
+```json
+{
+  "file_path": "uploads/recording.wav",
+  "top_k": 8,
+  "async_job": true
+}
+```
 
 API reference: [Tag audio](/reference/tag/).
 

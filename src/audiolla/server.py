@@ -746,7 +746,7 @@ _CATALOG_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("POST", "/v1/audio/chords", "Chord progression + key"),
         ("POST", "/v1/audio/silence", "Silent ranges + optional trim"),
         ("POST", "/v1/audio/fingerprint", "Chromaprint acoustic fingerprint"),
-        ("POST", "/v1/audio/tag", "AudioSet zero-shot top-K labels"),
+        ("POST", "/v1/audio/tag", "Ranked AudioSet labels and timestamped windows"),
         ("POST", "/v1/audio/embed", "CLAP 512-dim semantic embedding"),
         ("POST", "/v1/audio/similar", "Cosine similarity between two clips"),
         ("POST", "/v1/audio/classify", "Zero-shot label-list classification"),
@@ -1092,7 +1092,7 @@ def _require_engine(pred, description: str) -> Any:
 
 
 async def _submit_job(
-    coro,
+    work: Callable[[], Awaitable[Any]],
     *,
     endpoint: str,
     webhook_url: str | None,
@@ -1100,7 +1100,9 @@ async def _submit_job(
 ) -> JSONResponse:
 
     async def _wrap():
-        resp = await coro
+        resp = await work()
+        if isinstance(resp, dict):
+            return resp
         if isinstance(resp, JSONResponse):
             return json.loads(resp.body)
         return {"size": len(resp.body) if hasattr(resp, "body") else 0}
@@ -1177,7 +1179,7 @@ async def _run_with_optional_job(
             )
 
         return await _submit_job(
-            _coro(), endpoint=endpoint, webhook_url=webhook_url, job_id=job_id,
+            _coro, endpoint=endpoint, webhook_url=webhook_url, job_id=job_id,
         )
 
     try:
@@ -1244,7 +1246,7 @@ async def _run_json_or_audio(
             )
 
         return await _submit_job(
-            _coro(), endpoint=endpoint, webhook_url=webhook_url, job_id=job_id,
+            _coro, endpoint=endpoint, webhook_url=webhook_url, job_id=job_id,
         )
 
     audio, rest = await _do()
@@ -2991,24 +2993,29 @@ async def stretch(req: AudioStretchRequest) -> Response:
 
 @app.post("/v1/audio/tag")
 async def tag(req: AudioTagRequest) -> JSONResponse:
-    """Top-K AudioSet label predictions via Audio Spectrogram Transformer.
-    Weights download lazily on first call (cached under HF_HOME=/data/hf).
-    For offline deployments, prefetch with huggingface-cli + set HF_HUB_OFFLINE=1."""
+    """Score AudioSet labels for an excerpt or a windowed recording."""
     validate_input_xor(req.file_path, req.file_url)
-    # ── shim locals so the rest of the handler body stays unchanged ──
-    file = None
-    file_path = req.file_path
-    file_url = url_to_str(req.file_url)
-    top_k = req.top_k
     eng = ENGINES.get("ast-tag")
     if eng is None or not is_tag_engine(eng):
         raise HTTPException(status_code=404, detail="ast-tag engine not configured")
-    raw, filename = await resolve_input(file=file, file_path=file_path, file_url=file_url)
-    try:
-        result = await eng.tag(raw, filename, top_k=top_k)
-    except AudioConversionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return JSONResponse(result)
+
+    async def _analyze() -> JSONResponse:
+        raw, filename = await resolve_input(
+            file=None, file_path=req.file_path, file_url=url_to_str(req.file_url)
+        )
+        try:
+            result = await eng.tag(
+                raw, filename, top_k=req.top_k, window_seconds=req.window_seconds
+            )
+        except AudioConversionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(result)
+
+    if req.async_job:
+        return await _submit_job(
+            _analyze, endpoint="/v1/audio/tag", webhook_url=None, job_id=JOB_QUEUE.new_id()
+        )
+    return await _analyze()
 
 
 # ── /v1/audio/embed — CLAP audio embeddings ──────────────────────────────────
@@ -5224,6 +5231,9 @@ async def batch(request: Request) -> JSONResponse:
             results.append({"index": i, "error": "operation must be an object"})
             continue
         op = op_spec.get("op", "")
+        if not isinstance(op, str):
+            results.append({"index": i, "error": "operation name must be a string"})
+            continue
         try:
             fp = op_spec.get("file_path") or None
             fu = op_spec.get("file_url") or None
@@ -5328,12 +5338,7 @@ async def jobs_delete(job_id: str) -> JSONResponse:
     cancelled = await JOB_QUEUE.cancel(job_id)
     if cancelled:
         return JSONResponse({"job_id": job_id, "cancelled": True})
-    # Already terminal — remove it
-    job_dict = job.to_dict()
-    job_dict["deleted"] = True
-    # Force removal by marking it completed_at far in the past so cleanup catches it
-    job.completed_at = 0.0
-    await JOB_QUEUE.cleanup(0)
+    await JOB_QUEUE.delete_terminal(job_id)
     return JSONResponse({"job_id": job_id, "deleted": True})
 
 
