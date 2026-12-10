@@ -23,18 +23,18 @@ It wraps many open-source audio tools (Demucs, UVR through audio-separator, matc
 - **Request flow.** Handlers validate the generated body model, call `validate_input_xor` / `validate_output_xor`, read input through `resolve_input` (`src/audiolla/input_resolver.py`: staged path or fetched URL), run the engine or `audio.py` function, and route the result through `_run_with_optional_job` to `write_output` (`src/audiolla/output_writer.py`: staging, `PUT` to `output_url`, or a background job).
 - **Staging and retention.** `src/audiolla/files.py` sanitizes paths and keeps them under `/data/files`. `src/audiolla/file_retention.py` deletes files older than `AUDIOLLA_FILES_TTL`; every `/v1/` request and job holds a shared `flock` on `/data/.files-cleanup.lock` and the sweep needs it exclusively, which also coordinates containers sharing `/data`.
 - **Outbound URLs.** `src/audiolla/fetch.py` applies `AUDIOLLA_FETCH_MODE` (default `disabled`), host lists, scheme list, private-address checks, manual redirects and the size cap to `file_url` and `output_url`.
-- **Jobs.** `src/audiolla/jobs.py` keeps an in-memory `JOB_QUEUE`; `async_job: true` returns 202 with `job_id`, and completed jobs `POST` to `webhook_url`.
+- **Jobs.** `src/audiolla/jobs.py` keeps an in-memory `JOB_QUEUE`; `async_job: true` returns 202 with `job_id`, and jobs that supply `webhook_url` post their result on completion. `AUDIOLLA_JOB_MAX_CONCURRENT` caps concurrent jobs.
 - **Presets and pipelines.** `src/audiolla/pipeline.py` holds the 24-op table used by `/v1/pipeline`, `/v1/presets/{name}` and their MCP tools; `src/audiolla/presets.py` loads `presets/*.yaml` from `AUDIOLLA_PRESETS_DIR`.
 - **MCP.** `src/audiolla/mcp_server.py` builds a stateless FastMCP server (`build_mcp_server(engines=..., registry=..., presets=...)`) with 82 tools, mounted at `/v1/mcp`.
 - **Auth.** `BearerAuthMiddleware` (`src/audiolla/auth.py`) checks one optional token (`AUDIOLLA_AUTH_TOKEN`) for every route including `/v1/mcp`; `/healthz` and `OPTIONS` are exempt.
-- **Entrypoint.** `entrypoint.sh` mirrors `HF_TOKEN` and `HUGGINGFACE_TOKEN`, creates `/data` directories, validates `AUDIOLLA_ENABLED_ENGINES`, downloads the checkpoint of each enabled Demucs engine (`prefetch: "demucs"`) into `TORCH_HOME=/data/torch_cache`, then `exec`s the server. Other engines download weights on first use.
+- **Entrypoint.** `entrypoint.sh` mirrors `HF_TOKEN` and `HUGGINGFACE_TOKEN`, creates `/data` directories, applies `AUDIOLLA_MODEL_DOWNLOAD`, then starts the server. The default fetches enabled Demucs checkpoints into `TORCH_HOME=/data/torch_cache`.
 - **Agent integrations.** `.agents/skills/audiolla/` is the agent skill; `.agents/plugins/audiolla/` is the OpenClaw plugin, a Node launcher for `mcp-remote` against `$AUDIOLLA_URL/v1/mcp`; `.agents/.claude-plugin/` and `.agents/.codex-plugin/` hold the plugin manifests; `server.json` is the MCP Registry entry; `glama.json` is the Glama maintainer claim.
 
 Data flow:
 
 ```text
 engines.json / engines-cpu.json + AUDIOLLA_ENABLED_ENGINES
-  -> entrypoint.sh (Demucs prefetch) -> server.py import: load_registry() -> build_engines()
+  -> entrypoint.sh (model download policy) -> server.py import: load_registry() -> build_engines()
 
 client -> MCP slash rewrite -> request log -> bearer auth -> retention lease -> route
   REST: generated model -> validate_*_xor -> resolve_input (staging | file_url)
@@ -89,14 +89,15 @@ Every tool runs in the dev container (`Dockerfile.dev`, tag `psyb0t/audiolla-dev
 
 | Target | What it does |
 | --- | --- |
-| `make dev-image` | Builds the dev image (Python 3.12, uv, flake8, black, isort, mypy, pytest, the light web stack, datamodel-code-generator; no ML stack). Dev targets depend on it. |
+| `make dev-image` | Builds the dev image (Python 3.12, uv, flake8, black, isort, mypy, pytest, Ruff, the light web stack, datamodel-code-generator; no ML stack). Dev targets depend on it. |
 | `make shell` | Interactive shell in the dev container. |
 | `make lint` | `flake8 src`, then `mypy src`. |
 | `make format` | `isort src`, then `black src`. |
 | `make test`, `make test-unit` | `pytest tests/ --ignore=tests/integration` with coverage. Offline, no GPU. |
 | `make test-unit-cov-gate` | Unit tests with an 80% gate on the support modules. |
 | `make test-retention` | Retention and config tests with a 90% gate on `file_retention`. |
-| `make check` | `lint`, then `test`. |
+| `make sec` | Runs Ruff security checks and writes `sec.sarif`. |
+| `make check` | Runs lint, unit tests and the source scan. |
 | `make generate` | Regenerates `src/audiolla/schema/_generated.py` from `openapi.yaml`. |
 | `make build`, `make build-cuda`, `make build-all` | Builds the images, tagged `local`, `v<version>` and `latest` (`-cuda` suffix). |
 | `make run`, `make run-cuda` | Builds and runs the image on `PORT` (default 8000) with `~/.audiolla-data` as `/data`. |
@@ -111,7 +112,7 @@ Every tool runs in the dev container (`Dockerfile.dev`, tag `psyb0t/audiolla-dev
 
 ## Project-specific landmines
 
-- **CI regenerates the schema.** The `code` job runs `make lint`, `make test` and `make generate`, and fails if generation changes any file. Commit `openapi.yaml` and `src/audiolla/schema/_generated.py` together (API6, API12).
+- **CI regenerates the schema.** The `code` job runs lint, tests and a source security scan on branch pushes. It also runs `make generate` and fails if generation changes any file. Commit `openapi.yaml` and `src/audiolla/schema/_generated.py` together (API6, API12).
 - **The two registries differ.** `htdemucs_ft`, `htdemucs_6s`, `mdx_extra` and the five generators exist only in `engines.json` (CUDA). A request for a slug the running registry lacks gets 404, not the `cuda_only` 400.
 - **A missing engine is a 404.** Handlers do `ENGINES.get("<slug>")` and answer 404 `"<slug> engine not configured"`. `_require_engine()` (503) in `server.py` is never called.
 - **`server.py` has no `from __future__ import annotations` on purpose.** PEP 563 strings broke FastAPI's body detection for the generated models in v1.0.0 (comment at the top of `server.py`). Every other module has it.

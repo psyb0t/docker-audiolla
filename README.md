@@ -56,7 +56,7 @@ docker run --rm -it --gpus all \
   psyb0t/audiolla:latest-cuda
 ```
 
-Demucs weights download at container startup for the enabled Demucs engines and cache in `/data/torch_cache/`. Other models download on first use into `/data`. Same `-v` mount next time and they're already there. The CPU image carries 27 engines; the CUDA image adds the bigger Demucs variants and the generators for 35.
+By default, enabled Demucs engines fetch weights at startup and other engines fetch them on first use. Set `AUDIOLLA_MODEL_DOWNLOAD` to change when downloads happen. Reuse the same `/data` mount to keep the weights across restarts. The CPU image carries 27 engines; the CUDA image adds the bigger Demucs variants and the generators for 35.
 
 Going beyond localhost? Set `AUDIOLLA_AUTH_TOKEN` first and read the [security page](https://psyb0t.github.io/docker-audiolla/security/).
 
@@ -115,8 +115,9 @@ make build        # CPU image
 make build-cuda   # CUDA image
 make lint         # flake8 + mypy in the dev container
 make test         # offline unit tests in the dev container
+make sec          # write source security findings to sec.sarif
 make generate     # regenerate src/audiolla/schema/ from openapi.yaml
-make docs         # build the docs site into .testing/docs-site
+make docs         # build the docs site into website/build
 make help         # everything else
 ```
 

@@ -146,7 +146,7 @@ Status codes follow REST conventions:
 | `silero-vad` | Voice activity detection | speech/non-speech timestamps; backs `/v1/audio/vad` |
 | `pyannote` | Speaker diarization | pyannote/speaker-diarization-3.1 — backs `/v1/audio/diarize` (requires `HUGGINGFACE_TOKEN`) |
 | `stretch` | Time-stretch + pitch-shift | librosa phase vocoder; backs `/v1/audio/stretch`, `/v1/audio/bpm-match`, `/v1/audio/key-match` |
-| `ast-tag` | AudioSet zero-shot labels | Audio Spectrogram Transformer; backs `/v1/audio/tag` |
+| `ast-tag` | Timestamped AudioSet labels | Audio Spectrogram Transformer; backs `/v1/audio/tag` |
 | `clap-embed` | CLAP embeddings + similarity + classification | LAION CLAP 512-dim; backs `/v1/audio/embed`, `/v1/audio/similar`, `/v1/audio/classify` |
 | `hpss` | Harmonic/percussive split | librosa median-filter HPSS; backs `/v1/audio/separate/hpss` |
 | `metadata` | ID3 / Vorbis / FLAC tag read+write | mutagen; backs `/v1/audio/metadata` |
@@ -154,9 +154,9 @@ Status codes follow REST conventions:
 
 The CUDA image (`psyb0t/audiolla:latest-cuda`) has all 35 engines. The CPU image (`psyb0t/audiolla:latest`) has 27: it lacks `htdemucs_ft`, `htdemucs_6s`, `mdx_extra` and the five generators, and asking it for one returns 404 `unknown engine`.
 
-Engines lazy-load on first use and auto-unload after `AUDIOLLA_ENGINE_TTL` seconds of idle (default 600s). Demucs weights prefetch into `/data/torch_cache/` at container start so the first separation request doesn't pay the cold-download cost.
+Engines lazy-load on first use and auto-unload after `AUDIOLLA_ENGINE_TTL` seconds of idle (default 600s). By default, enabled Demucs weights download into `/data/torch_cache/` at startup. See `references/setup.md` for `AUDIOLLA_MODEL_DOWNLOAD`.
 
-Download staged results before they expire. Audiolla v2 deletes inactive staged files after 24 hours by default, measured from their last write. Operators can change `AUDIOLLA_FILES_TTL` or set it to `0` to disable deletion. Reading a result does not extend its lifetime. Model-cache retention is separate. See `references/setup.md` before upgrading a server that must preserve existing files.
+Download staged results before they expire. Audiolla deletes inactive staged files after 24 hours by default, measured from their last write. Operators can change `AUDIOLLA_FILES_TTL` or set it to `0` to disable deletion. Reading a result does not extend its lifetime. Model-cache retention is separate. See `references/setup.md` before upgrading a server that must preserve existing files.
 
 Use `GET /v1/engines` to confirm what's actually configured on the running server (operators can restrict via `AUDIOLLA_ENABLED_ENGINES`).
 

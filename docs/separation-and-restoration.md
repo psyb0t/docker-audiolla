@@ -10,7 +10,7 @@ Use separation to isolate parts of a mix. Use restoration to clean up the record
 
 ## Split stems
 
-Ask for one stem to get an audio file. Asking for several stems or leaving the selection empty produces a ZIP. Demucs uses lowercase stem names such as `vocals`. The UVR vocal and karaoke models use `Vocals` and `Instrumental`. These names are case-sensitive. Demucs weights for enabled variants download at startup.
+Ask for one stem to get an audio file. Asking for several stems or leaving the selection empty produces a ZIP. Demucs uses lowercase stem names such as `vocals`. The UVR vocal and karaoke models use `Vocals` and `Instrumental`. These names are case-sensitive. Enabled Demucs weights download at startup by default. See [model downloads](deployment.md#first-start-and-model-downloads).
 
 API reference: [Separate stems](/reference/separate/).
 

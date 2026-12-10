@@ -51,9 +51,9 @@ Mount `/data` on a volume the container's user (uid 1000) can write. Everything 
 | Path | What | Written by |
 | --- | --- | --- |
 | `/data/files/` | The staging area behind `/v1/files`, including async job results under `jobs/` | API calls |
-| `/data/torch_cache/` | Demucs checkpoints (`TORCH_HOME`) | `entrypoint.sh` at startup |
-| `/data/uvr_models/` | UVR restoration and separation models (`AUDIOLLA_UVR_MODELS_DIR`) | the first call to a `uvr-*` engine |
-| `/data/hf/` | Hugging Face model cache (`HF_HOME`): AST, CLAP, pyannote, the generators | the first call to those engines |
+| `/data/torch_cache/` | Demucs checkpoints (`TORCH_HOME`) | Demucs when fetching missing weights |
+| `/data/uvr_models/` | UVR restoration and separation models (`AUDIOLLA_UVR_MODELS_DIR`) | UVR when fetching missing weights |
+| `/data/hf/` | Hugging Face model cache (`HF_HOME`): AST, CLAP, pyannote, the generators | Those engines when fetching missing weights |
 | `/data/models/` | Created at startup, reserved for per-engine snapshots | `entrypoint.sh` |
 | `/data/.files-cleanup.lock` | Lock file that coordinates file retention between containers | the server |
 
@@ -67,11 +67,11 @@ A CPU and a CUDA container can share one `/data`. The retention sweep takes an e
 
 1. It mirrors `HF_TOKEN` and `HUGGINGFACE_TOKEN` into each other, so setting either one works.
 2. It creates `/data/models`, `/data/files` and `/data/torch_cache/hub/checkpoints`.
-3. It checks `AUDIOLLA_ENABLED_ENGINES` against the registry and exits with an error listing the known slugs if one is unknown.
-4. It downloads the checkpoint of every enabled Demucs engine (`htdemucs` on the CPU image; `htdemucs`, `htdemucs_ft`, `htdemucs_6s` and `mdx_extra` on the CUDA image). A failed download is logged as a warning and the server starts anyway.
-5. It starts the server with `python3 -m audiolla`.
+3. It applies the model download policy and starts the server.
 
-Every other engine loads its weights on the first request that needs it, so that request is slow. Load engines at startup instead with `AUDIOLLA_PRELOAD=deepfilter,silero-vad`.
+Leave `AUDIOLLA_MODEL_DOWNLOAD` unset to download enabled Demucs checkpoints at startup and other weights on first use. Set it to `startup` to fetch weights for enabled model engines before the server starts or `on-demand` to skip this download step. An individual download failure is logged and can be retried on first use. The server rejects unknown names in `AUDIOLLA_ENABLED_ENGINES`.
+
+To keep engines loaded in memory from startup, set `AUDIOLLA_PRELOAD` separately. For example, `AUDIOLLA_PRELOAD=deepfilter,silero-vad` loads those engines during startup and can fetch missing weights even with the download step disabled.
 
 To start faster and use less memory and disk, enable only the engines you need:
 

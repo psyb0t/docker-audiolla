@@ -29,7 +29,8 @@ make shell       # interactive shell in it
 make lint        # flake8 src, then mypy src
 make format      # isort src, then black src
 make test        # unit tests (same as make test-unit)
-make check       # lint, then test
+make sec         # write Ruff security findings to sec.sarif
+make check       # lint, unit tests and source scan
 ```
 
 The dev image has the web stack (FastAPI, uvicorn, pydantic, httpx, mcp) but none of the ML libraries. Unit tests replace engines with mocks and never download a model, so they run offline and without a GPU.
@@ -91,9 +92,9 @@ Both build on Torchbase images pinned by digest; override with `TORCHBASE_CPU_IM
 
 [.github/workflows/pipeline.yml](https://github.com/psyb0t/docker-audiolla/blob/main/.github/workflows/pipeline.yml) runs on branch pushes and `v*` tags:
 
-- every branch: `make lint`, `make test`, and `make generate`, which fails the run if the committed `src/audiolla/schema/_generated.py` does not match `openapi.yaml`;
-- `main`: also builds both images, scans them with Grype, and pushes `:latest`, `:latest-cuda`, `:sha-<commit>` and `:sha-<commit>-cuda`;
-- a `v*` tag: waits for that commit's `main` run to pass, re-tags the same image digests as `vX.Y.Z` and `vX.Y.Z-cuda` without rebuilding, creates the GitHub release, then publishes the skill and plugin to ClawHub and `server.json` to the MCP Registry.
+- Branch pushes run lint, tests, OpenAPI generation checks and a Ruff security scan. GitHub Actions uploads the scan results to Security → Code scanning. Findings are reported for review.
+- The default branch also builds both images, scans them with Grype, and pushes `:latest`, `:latest-cuda`, `:sha-<commit>` and `:sha-<commit>-cuda`.
+- Push the release commit and its `v*` tag together. The tag workflow waits for that commit's default-branch run to pass, promotes its image digests to `vX.Y.Z` and `vX.Y.Z-cuda`, then publishes the GitHub release and the ClawHub and MCP Registry entries. Code checks and image builds run on the branch push.
 
 The version lives in `pyproject.toml`. The [CHANGELOG](https://github.com/psyb0t/docker-audiolla/blob/main/CHANGELOG.md) states the versioning policy.
 

@@ -34,7 +34,7 @@ DEV_RUN_TTY := docker run --rm -it \
         build build-cuda build-all \
         run run-cuda \
         test test-unit test-integration \
-        lint format check clean \
+        lint sec format check clean \
         generate version docs \
         test-retention test-image \
         pkg-lock pkg-upgrade pkg-add pkg-remove pkg-update pkg-compile-heavy
@@ -195,7 +195,14 @@ format: dev-image ## Format python sources
 	$(DEV_RUN) isort src
 	$(DEV_RUN) black src
 
-check: lint test ## Lint + unit tests
+# Ruff writes absolute SARIF paths, so the scan must see the CI checkout path.
+sec: dev-image ## Report Python security findings in sec.sarif
+	docker run --rm --network none --read-only --cap-drop ALL \
+		--security-opt no-new-privileges -u $(UID):$(GID) -e HOME=/tmp \
+		-v "$(CURDIR):$(CURDIR):ro" -w "$(CURDIR)" $(DEV_IMAGE) \
+		ruff check --no-cache --select S --exit-zero --output-format sarif src > sec.sarif
+
+check: lint test sec ## Lint, test, and scan Python source
 
 # -----------------------------------------------------------------------------
 # Code generation — Pydantic schema from the OpenAPI source-of-truth.

@@ -54,11 +54,13 @@ The feature pages explain the request fields: [separation and restoration](separ
 
 ## Weights and licenses
 
+See [model downloads](deployment.md#first-start-and-model-downloads) to choose when weights download.
+
 | Engines | Weights come from | Stored in |
 | --- | --- | --- |
-| Demucs (`htdemucs*`, `mdx_extra`) | `dl.fbaipublicfiles.com`, downloaded by `entrypoint.sh` at startup | `/data/torch_cache/` |
-| `uvr-*` | the audio-separator model repository, on first use | `/data/uvr_models/` |
-| `ast-tag`, `clap-embed`, `pyannote`, generators | Hugging Face, on first use | `/data/hf/` |
+| Demucs (`htdemucs*`, `mdx_extra`) | `dl.fbaipublicfiles.com`, prefetched at startup by default | `/data/torch_cache/` |
+| `uvr-*` | the audio-separator model repository, on first use by default | `/data/uvr_models/` |
+| `ast-tag`, `clap-embed`, `pyannote`, generators | Hugging Face, on first use by default | `/data/hf/` |
 | `basic-pitch`, `silero-vad`, `deepfilter` | shipped with or fetched by their Python packages | the package or its own cache |
 
 The generators carry model licenses you have to respect yourself:
@@ -113,11 +115,11 @@ Everything else (`info`, `trim`, `mix`, `concat`, `speed`, `convert`, `fade`, `r
 
 ## Loading and unloading
 
-- **Lazy load.** An engine loads its weights the first time a request needs it, in a worker thread, behind a per-engine lock, so two concurrent first requests load once.
+- **Lazy load.** An engine loads its weights into memory when first requested. Model workers can reload from the on-disk cache after eviction.
 - **Preload.** `AUDIOLLA_PRELOAD=slug,slug` loads those engines during startup. A failed preload is logged and the server starts anyway.
 - **Idle unload.** A sweeper checks every `AUDIOLLA_SWEEPER_INTERVAL` seconds (default 60) and unloads engines idle for `AUDIOLLA_ENGINE_TTL` (default 600 seconds). `AUDIOLLA_ENGINE_TTL=0` turns idle unloading off.
 - **Sibling eviction.** Before the heavy model calls (`/v1/audio/separate`, `/v1/audio/master`, `/v1/audio/to_midi/*`, `/v1/audio/enhance/*`, `/v1/audio/generate/*`, `/v1/audio/remix`), the server unloads every other loaded engine to free GPU and system memory. A request that needs a different engine than the one in memory pays a load.
-- **Manual unload.** `DELETE /v1/ps/{engine}` unloads one engine (404 if it is unknown or not loaded); `POST /v1/unload` unloads all and returns the list. `GET /v1/ps` shows what is loaded.
+- **Manual unload.** `DELETE /v1/ps/{engine}` unloads one engine (404 if it is unknown or not loaded); `POST /v1/unload` unloads all and returns the list. Unloading closes model workers to release memory and CUDA contexts. Both unload operations return HTTP 409 during active model inference. `GET /v1/ps` shows what is loaded.
 
 Engines without weights never report `loaded: true`.
 
