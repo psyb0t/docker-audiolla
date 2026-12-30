@@ -33,12 +33,12 @@ No account. No subscription. No per-minute billing. No vendor lock-in. `docker r
 | **Stems and restoration** | Demucs (4 and 6 stems), UVR BS-Roformer and MelBand Roformer (de-reverb, de-echo, de-noise, karaoke, vocals), HPSS, remix, declip, dehum, spectral noise reduction |
 | **Mastering and effects** | matchering reference mastering, pedalboard chains, 24 pedalboard effects, SoX transforms, multiband compression, transient shaping, de-essing, sidechain ducking, convolution reverb, EQ, pan, stereo width, mid/side |
 | **Analysis** | BPM, key, chords, LUFS, loudness curves, beats, onsets, melody, segments, silence, fingerprints, timestamped AudioSet tags, CLAP embeddings and zero-shot labels, clipping, stereo field, loop points, DJ prep |
-| **Speech** | DeepFilterNet enhancement, silero-vad voice activity, pyannote speaker diarization |
+| **Speech** | DeepFilterNet enhancement, silero-vad voice activity, pyannote speaker diarization, voice glitch detection for text-to-speech output (alpha, tested on one voice; see [Speech](https://psyb0t.github.io/docker-audiolla/speech/#voice-glitch-detection-alpha)) |
 | **Editing** | Trim, mix, concat, speed, convert, fade, reverse, loop, split, beat slicing, thumbnails, time-stretch, pitch shift, BPM and key matching, tags, spectrogram and waveform images, spectrum videos |
 | **MIDI** | basic-pitch audio to MIDI, compose from JSON, drum patterns, chords to MIDI, inspect, transform, quantize, humanize, fluidsynth rendering |
 | **Generation** (CUDA image) | Stable Audio Open, MusicGen small and medium, Riffusion, AudioLDM 2 |
 | **Workflows** | Curated YAML presets, ad-hoc server-side pipelines, batch calls, async jobs with webhooks |
-| **Agents** | MCP server at `/v1/mcp` with 82 tools, plus a skill and plugins for Claude Code, Codex and OpenClaw |
+| **Agents** | MCP server at `/v1/mcp` with 83 tools, plus a skill and plugins for Claude Code, Codex and OpenClaw |
 
 ## Run it
 
@@ -90,7 +90,7 @@ The full documentation lives at **[psyb0t.github.io/docker-audiolla](https://psy
 | [Files and remote URLs](https://psyb0t.github.io/docker-audiolla/files/) | Staging, retention, S3-style presigned URLs, the fetch policy |
 | [Engines](https://psyb0t.github.io/docker-audiolla/engines/) | Every engine, which image has it, model licenses, loading and unloading |
 | [REST API reference](https://psyb0t.github.io/docker-audiolla/api/) | Every endpoint and field, from [openapi.yaml](openapi.yaml) |
-| [MCP server](https://psyb0t.github.io/docker-audiolla/mcp/) | The 82 MCP tools and how to connect |
+| [MCP server](https://psyb0t.github.io/docker-audiolla/mcp/) | The 83 MCP tools and how to connect |
 | [Security](https://psyb0t.github.io/docker-audiolla/security/) | Auth, outbound requests, logs, what to set before exposing it |
 | [Troubleshooting](https://psyb0t.github.io/docker-audiolla/troubleshooting/) | Exact error messages, causes and fixes |
 | [Development](https://psyb0t.github.io/docker-audiolla/development/) | Makefile, tests, code generation, dependency locks, CI |

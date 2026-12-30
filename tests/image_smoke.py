@@ -98,6 +98,13 @@ async def main() -> None:
             # PySoX gain normalizes to the requested dB below full scale.
             assert abs(peak / 32768 - 10 ** (-3 / 20)) < 0.01, peak
             assert identity_peak > 0 and identity_peak != peak
+            # A steady tone has no voice glitches; this runs Praat through parselmouth.
+            glitches = await client.post(
+                "/v1/audio/glitches/voice", json={"file_path": "input.wav"}
+            )
+            assert glitches.status_code == 200, glitches.text
+            assert glitches.json()["checked"] == ["pitch_jump"], glitches.text
+            assert glitches.json()["glitches"] == [], glitches.text
             staged = config.FILES_DIR / "output.wav"
             old = time.time() - config.FILES_TTL_SECONDS - 10
             os.utime(staged, (old, old))
@@ -110,7 +117,8 @@ async def main() -> None:
             assert (await client.get("/healthz")).status_code == 200
     print(
         f"PASS: {device}, matching Torch/Torchaudio, real resampling, upload, "
-        "SoX gain, download, background job, automatic expiration and healthy API"
+        "SoX gain, download, background job, voice glitch search, automatic "
+        "expiration and healthy API"
     )
 
 

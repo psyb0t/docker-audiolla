@@ -24,6 +24,8 @@ pyannote.audio==3.3.2
 transformers==4.51.3
 accelerate==1.6.0
 noisereduce==3.0.3
+# Praat pitch tracking for /v1/audio/glitches/voice (GPL-3.0-or-later).
+praat-parselmouth==0.4.7
 # ── text-to-music generation (Stable Audio Open + MusicGen + Riffusion) ──
 # See heavy-deps-cpu.in for rationale + deferred ACE-Step / DiffRhythm
 # notes. CUDA variant — same pins.

@@ -26,6 +26,7 @@ NOTES.md
 TODO.md
 .agent_notes/
 .agent_knowledge/
+.plan/
 
 # Local tooling
 git-update.sh

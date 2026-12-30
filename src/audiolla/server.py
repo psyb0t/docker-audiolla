@@ -134,6 +134,13 @@ from .engines import (
     is_vad_engine,
 )
 from .engines.ffmpeg_render import visualize_modes
+from .glitches import (
+    GLITCH_TYPE_PITCH_JUMP,
+    VoiceGlitchError,
+    find_voice_glitches,
+    pitch_jump_settings,
+)
+from .glitches import resolve_types as resolve_glitch_types
 from .input_resolver import resolve_input
 from .schema import (
     AudioAnalyzeRequest,
@@ -156,6 +163,7 @@ from .schema import (
     AudioFadeRequest,
     AudioFingerprintRequest,
     AudioFxRequest,
+    AudioGlitchesVoiceRequest,
     AudioInfoRequest,
     AudioKeyMatchRequest,
     AudioLDM2Request,
@@ -800,9 +808,10 @@ _CATALOG_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("GET",  "/v1/ops", "List available pipeline op slugs + their params"),
         ("POST", "/v1/batch", "Multiple ops, one HTTP request"),
     ]),
-    ("speech", "VAD, diarization", [
+    ("speech", "VAD, diarization, voice glitches", [
         ("POST", "/v1/audio/vad", "Voice activity detection (silero-vad)"),
         ("POST", "/v1/audio/diarize/{engine}", "Speaker diarization (pyannote)"),
+        ("POST", "/v1/audio/glitches/voice", "Find voice glitches (alpha, JSON only)"),
     ]),
     ("files", "Server-side file staging", [
         ("GET",    "/v1/files", "List staged files"),
@@ -4273,6 +4282,43 @@ async def clip_detect_endpoint(req: AudioClipDetectRequest) -> JSONResponse:
     except AudioConversionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return JSONResponse(result)
+
+
+# ── /v1/audio/glitches/voice — voice glitch finder (alpha) ───────────────────
+
+
+@app.post("/v1/audio/glitches/voice")
+async def glitches_voice(req: AudioGlitchesVoiceRequest) -> JSONResponse:
+    """Find voice glitches; each has a type and its start and end time."""
+    validate_input_xor(req.file_path, req.file_url)
+    try:
+        types = resolve_glitch_types(req.types)
+        settings = pitch_jump_settings(
+            req.pitch_jump.model_dump() if req.pitch_jump is not None else None
+        )
+    except VoiceGlitchError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    async def _analyze() -> JSONResponse:
+        raw, filename = await resolve_input(
+            file=None, file_path=req.file_path, file_url=url_to_str(req.file_url)
+        )
+        try:
+            result = await asyncio.to_thread(
+                find_voice_glitches, raw, filename, types, {GLITCH_TYPE_PITCH_JUMP: settings}
+            )
+        except AudioConversionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(result)
+
+    if req.async_job:
+        return await _submit_job(
+            _analyze,
+            endpoint="/v1/audio/glitches/voice",
+            webhook_url=None,
+            job_id=JOB_QUEUE.new_id(),
+        )
+    return await _analyze()
 
 
 # ── /v1/audio/mid-side — M/S encode or decode ───────────────────────────────

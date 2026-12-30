@@ -5,6 +5,15 @@ From v1.0.0 onward the REST API is stable — breaking changes will be major
 bumps and called out explicitly; minor bumps are additive, patch bumps are
 docs / build / fixes only.
 
+## v3.1.0. 2026-12-30
+
+Find glitches in text-to-speech output with `POST /v1/audio/glitches/voice` and the `glitches_voice` MCP tool. The finder is alpha. It was tuned and tested on one text-to-speech voice and found 73% to 82% of glitches planted into clean takes, so an empty result does not prove a recording is clean.
+
+- Report each `pitch_jump`, a sudden upward pitch jump inside one vowel that is over within a moment, with its start and end time, size in semitones and vowel change, sorted by start time.
+- Set any detection threshold per request in a `pitch_jump` object. Omitted fields keep their defaults, and the response returns the settings it ran with.
+- Queue long recordings with `async_job: true` and read the same JSON from the job.
+- Both images now install Parselmouth (`praat-parselmouth` 0.4.7, GPL-3.0-or-later), the Python bindings for the Praat speech analysis program, which the finder uses to track pitch. It is listed in `THIRD_PARTY.md`.
+
 ## v3.0.0. 2026-12-10
 
 Audio tagging now covers the full recording and returns timestamped scores. Retune thresholds calibrated on earlier scores. If a recording needs more than 240 windows, increase `window_seconds` up to 10 or split the recording.

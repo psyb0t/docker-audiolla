@@ -9,6 +9,7 @@ source repo) can see what's bundled and under what terms.
 |---|---|---|---|---|---|
 | [matchering](https://github.com/sergree/matchering) | Python package | GPL-3.0 | https://github.com/sergree/matchering | installed into the published Docker image | corresponding source at the URL |
 | [pedalboard](https://github.com/spotify/pedalboard) | Python package | GPL-3.0 | https://github.com/spotify/pedalboard | installed into the published Docker image | corresponding source at the URL |
+| [Parselmouth](https://github.com/YannickJadoul/Parselmouth) (praat-parselmouth, with Praat) | Python package | GPL-3.0-or-later | https://github.com/YannickJadoul/Parselmouth | installed into the published Docker image | corresponding source at the URL |
 | [mutagen](https://github.com/quodlibet/mutagen) | Python package | GPL-2.0-or-later | https://github.com/quodlibet/mutagen | installed into the published Docker image | corresponding source at the URL |
 | sox | apt package | GPL-2.0+ | https://sox.sourceforge.net | installed into the published Docker image | corresponding source at the URL |
 | ffmpeg | apt package | GPL/LGPL | https://ffmpeg.org | installed into the published Docker image | corresponding source at the URL |

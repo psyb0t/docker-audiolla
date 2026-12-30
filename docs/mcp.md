@@ -1,6 +1,6 @@
 ---
 title: "MCP server"
-description: "The audiolla MCP endpoint at /v1/mcp: transport, auth, client setup, the 82 tools, and how audio output works over MCP."
+description: "The audiolla MCP endpoint at /v1/mcp: transport, auth, client setup, the 83 tools, and how audio output works over MCP."
 nav_order: 18
 ---
 
@@ -63,7 +63,7 @@ Paths go through the same sanitizer as REST (`sanitize_path` and `resolve_under`
 
 ## Tools
 
-The server registers 82 tools. Names and arguments below come from the function signatures in `mcp_server.py`; the server logs the live count at startup (`mcp server initialised: N tools`).
+The server registers 83 tools. Names and arguments below come from the function signatures in `mcp_server.py`; the server logs the live count at startup (`mcp server initialised: N tools`).
 
 ### Discovery, workflows and jobs
 
@@ -94,6 +94,7 @@ See [workflows](workflows.md) and [jobs](jobs.md).
 | `repair_audio` | Declip and dehum (`declip`, `dehum`, `hum_freq` 50 or 60). |
 | `vad` | silero-vad speech and non-speech segments with timestamps and speech ratio. |
 | `diarize` | pyannote speaker diarization (`num_speakers`, `min_speakers`, `max_speakers`). Needs a Hugging Face token. |
+| `glitches_voice` | Alpha, tested on one text-to-speech voice. Finds voice glitches with their type and start and end time; `types` and the `pitch_jump` thresholds work as in [voice glitch detection](speech.md#voice-glitch-detection-alpha). |
 
 ### Mastering, dynamics and effects
 

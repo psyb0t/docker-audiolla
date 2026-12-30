@@ -57,6 +57,9 @@ from .audio import (
     transient_shape,
 )
 from .audio import multiband_compress as _multiband_compress_fn
+from .glitches import GLITCH_TYPE_PITCH_JUMP, find_voice_glitches, pitch_jump_settings
+from .schema import AudioVoiceGlitchPitchJumpSettings
+from pydantic import ValidationError
 
 _log = logging.getLogger("audiolla.mcp")
 
@@ -2206,6 +2209,43 @@ def build_mcp_server(
         raw, filename = await _load_input(file_path, file_url)
         try:
             return await asyncio.to_thread(clip_detect, raw, filename)
+        except AudioConversionError as exc:
+            raise ValueError(str(exc)) from exc
+
+    # ── glitches_voice — find voice glitches (alpha) ───────────────────────
+
+    @mcp.tool()
+    async def glitches_voice(
+        file_path: str | None = None,
+        file_url: str | None = None,
+        types: list[str] | None = None,
+        pitch_jump: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Alpha: tuned and tested on one text-to-speech voice, and it misses
+        about one glitch in five, so an empty list does not prove a recording
+        is clean. Finds glitches in a speaking voice. types: glitch types to
+        look for, only 'pitch_jump' so far; omit for every type. pitch_jump:
+        optional thresholds (min_jump_semitones, max_level_dip_db,
+        max_vowel_change_db, max_duration_sec, max_gap_sec,
+        run_split_semitones, min_run_sec, pitch_floor_hz, pitch_ceiling_hz,
+        context_periods, max_context_sec, vowel_lifter, min_input_sec);
+        omitted fields keep their defaults. Returns duration_sec, checked,
+        settings (what each type ran with) and glitches, each with type,
+        start_sec, end_sec, semitones and vowel_change_db, sorted by start."""
+        try:
+            checked_settings = AudioVoiceGlitchPitchJumpSettings(**(pitch_jump or {}))
+        except ValidationError as exc:
+            raise ValueError(f"invalid pitch_jump settings: {exc}") from exc
+        raw, filename = await _load_input(file_path, file_url)
+        try:
+            settings = pitch_jump_settings(checked_settings.model_dump())
+            return await asyncio.to_thread(
+                find_voice_glitches,
+                raw,
+                filename,
+                types,
+                {GLITCH_TYPE_PITCH_JUMP: settings},
+            )
         except AudioConversionError as exc:
             raise ValueError(str(exc)) from exc
 
