@@ -1197,14 +1197,116 @@ class AudioVoiceGlitchRoughPitch(BaseModel):
     ]
 
 
+class AudioVoiceGlitchPitchStepSettings(BaseModel):
+    min_jump_semitones: Annotated[
+        float,
+        Field(
+            description='Smallest upward pitch step that counts, in semitones.',
+            ge=0.5,
+            le=24.0,
+        ),
+    ] = 2.5
+    min_duration_sec: Annotated[
+        float,
+        Field(
+            description='Shortest time the pitch has to stay up after the step, in seconds.',
+            ge=0.005,
+            le=1.0,
+        ),
+    ] = 0.05
+    max_level_dip_db: Annotated[
+        float,
+        Field(
+            description='Largest loudness drop allowed across the step, in dB. A bigger drop means a pause or a consonant between two sounds, not a glitch.',
+            ge=0.0,
+            le=40.0,
+        ),
+    ] = 6.0
+    max_vowel_change_db: Annotated[
+        float,
+        Field(
+            description='Largest change in vowel shape allowed across the step, in dB. A bigger change means the voice moved to a new sound.',
+            ge=0.0,
+            le=40.0,
+        ),
+    ] = 6.0
+    max_level_drop_db: Annotated[
+        float,
+        Field(
+            description='How far below the loud parts of the recording the step may be and still be checked, in dB.',
+            ge=0.0,
+            le=60.0,
+        ),
+    ] = 7.0
+    max_gap_sec: Annotated[
+        float,
+        Field(
+            description='Longest unvoiced gap allowed between the pitch before and after the step, in seconds.',
+            ge=0.005,
+            le=0.5,
+        ),
+    ] = 0.07
+    pitch_floor_hz: Annotated[
+        float,
+        Field(
+            description='Lowest pitch tracked, in Hz. Must be below pitch_ceiling_hz.',
+            ge=30.0,
+            le=500.0,
+        ),
+    ] = 65
+    pitch_ceiling_hz: Annotated[
+        float, Field(description='Highest pitch tracked, in Hz.', ge=100.0, le=1500.0)
+    ] = 450
+    min_input_sec: Annotated[
+        float,
+        Field(
+            description='Recordings shorter than this, in seconds, return no pitch_step.',
+            ge=0.0,
+            le=10.0,
+        ),
+    ] = 0.5
+
+
+class AudioVoiceGlitchPitchStep(BaseModel):
+    type: Annotated[Literal['pitch_step'], Field(description='Glitch type.')]
+    start_sec: Annotated[
+        float,
+        Field(
+            description='Where the pitch steps up, in seconds from the beginning of the recording.',
+            ge=0.0,
+        ),
+    ]
+    end_sec: Annotated[
+        float,
+        Field(
+            description='Where the raised stretch ends, in seconds from the beginning of the recording.',
+            ge=0.0,
+        ),
+    ]
+    semitones: Annotated[float, Field(description='Size of the step, in semitones.')]
+    vowel_change_db: Annotated[
+        float,
+        Field(description='Change in vowel shape across the step, in dB.', ge=0.0),
+    ]
+
+
 class Settings(BaseModel):
     pitch_jump: AudioVoiceGlitchPitchJumpSettings | None = None
     rough_pitch: AudioVoiceGlitchRoughPitchSettings | None = None
+    pitch_step: AudioVoiceGlitchPitchStepSettings | None = None
 
 
-class Glitches(RootModel[AudioVoiceGlitchPitchJump | AudioVoiceGlitchRoughPitch]):
+class Glitches(
+    RootModel[
+        AudioVoiceGlitchPitchJump
+        | AudioVoiceGlitchRoughPitch
+        | AudioVoiceGlitchPitchStep
+    ]
+):
     root: Annotated[
-        AudioVoiceGlitchPitchJump | AudioVoiceGlitchRoughPitch,
+        AudioVoiceGlitchPitchJump
+        | AudioVoiceGlitchRoughPitch
+        | AudioVoiceGlitchPitchStep,
         Field(discriminator='type'),
     ]
 
@@ -1225,7 +1327,7 @@ class AudioGlitchesVoiceResponse(BaseModel):
     glitches: Annotated[
         list[Glitches],
         Field(
-            description='Every glitch found, sorted by start_sec. Empty when none were found.'
+            description='Every glitch found, sorted by start_sec. Empty when none were found. A pitch_step that starts inside a listed pitch_jump or rough_pitch is left out, so one glitch is listed once.'
         ),
     ]
 
@@ -1421,11 +1523,12 @@ class AudioGlitchesVoiceRequest(BaseAudioInputRequest):
     types: Annotated[
         list[str],
         Field(
-            description='Glitch types to look for. Choose from pitch_jump and rough_pitch. Omit or send an empty list for every type.'
+            description='Glitch types to look for. Choose from pitch_jump, rough_pitch and pitch_step. Omit or send an empty list for every type.'
         ),
     ] = []
     pitch_jump: AudioVoiceGlitchPitchJumpSettings | None = None
     rough_pitch: AudioVoiceGlitchRoughPitchSettings | None = None
+    pitch_step: AudioVoiceGlitchPitchStepSettings | None = None
     async_job: Annotated[
         bool,
         Field(

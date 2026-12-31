@@ -103,7 +103,8 @@ async def main() -> None:
                 "/v1/audio/glitches/voice", json={"file_path": "input.wav"}
             )
             assert glitches.status_code == 200, glitches.text
-            assert glitches.json()["checked"] == ["pitch_jump", "rough_pitch"], glitches.text
+            types = ["pitch_jump", "rough_pitch", "pitch_step"]
+            assert glitches.json()["checked"] == types, glitches.text
             assert glitches.json()["glitches"] == [], glitches.text
             staged = config.FILES_DIR / "output.wav"
             old = time.time() - config.FILES_TTL_SECONDS - 10

@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: audiolla
-  version: "3.2.0"
+  version: "3.3.0"
   description: |
     Self-hosted audio-production REST + MCP API. Stem separation,
     restoration, mastering, MIR analysis, DSP transforms, loudness,
@@ -1221,7 +1221,7 @@ components:
         - type: object
           properties:
             types:
-              description: "Glitch types to look for. Choose from pitch_jump and rough_pitch. Omit or send an empty list for every type."
+              description: "Glitch types to look for. Choose from pitch_jump, rough_pitch and pitch_step. Omit or send an empty list for every type."
               type: array
               items:
                 type: string
@@ -1230,6 +1230,8 @@ components:
               $ref: "#/components/schemas/AudioVoiceGlitchPitchJumpSettings"
             rough_pitch:
               $ref: "#/components/schemas/AudioVoiceGlitchRoughPitchSettings"
+            pitch_step:
+              $ref: "#/components/schemas/AudioVoiceGlitchPitchStepSettings"
             async_job:
               description: "Queue the analysis and retrieve the same JSON result from the job status endpoint."
               type: boolean
@@ -1414,6 +1416,89 @@ components:
           maximum: 1
           description: "How well the sound repeats at the raised pitch, from 0 to 1. Lower is rougher."
 
+    AudioVoiceGlitchPitchStepSettings:
+      type: object
+      description: "Thresholds for pitch_step. Every field is optional; an omitted field keeps its default. Looser thresholds find more glitches and flag more normal speech."
+      properties:
+        min_jump_semitones:
+          description: "Smallest upward pitch step that counts, in semitones."
+          type: number
+          minimum: 0.5
+          maximum: 24
+          default: 2.5
+        min_duration_sec:
+          description: "Shortest time the pitch has to stay up after the step, in seconds."
+          type: number
+          minimum: 0.005
+          maximum: 1.0
+          default: 0.05
+        max_level_dip_db:
+          description: "Largest loudness drop allowed across the step, in dB. A bigger drop means a pause or a consonant between two sounds, not a glitch."
+          type: number
+          minimum: 0
+          maximum: 40
+          default: 6.0
+        max_vowel_change_db:
+          description: "Largest change in vowel shape allowed across the step, in dB. A bigger change means the voice moved to a new sound."
+          type: number
+          minimum: 0
+          maximum: 40
+          default: 6.0
+        max_level_drop_db:
+          description: "How far below the loud parts of the recording the step may be and still be checked, in dB."
+          type: number
+          minimum: 0
+          maximum: 60
+          default: 7.0
+        max_gap_sec:
+          description: "Longest unvoiced gap allowed between the pitch before and after the step, in seconds."
+          type: number
+          minimum: 0.005
+          maximum: 0.5
+          default: 0.07
+        pitch_floor_hz:
+          description: "Lowest pitch tracked, in Hz. Must be below pitch_ceiling_hz."
+          type: number
+          minimum: 30
+          maximum: 500
+          default: 65
+        pitch_ceiling_hz:
+          description: "Highest pitch tracked, in Hz."
+          type: number
+          minimum: 100
+          maximum: 1500
+          default: 450
+        min_input_sec:
+          description: "Recordings shorter than this, in seconds, return no pitch_step."
+          type: number
+          minimum: 0
+          maximum: 10
+          default: 0.5
+
+    AudioVoiceGlitchPitchStep:
+      type: object
+      required: [type, start_sec, end_sec, semitones, vowel_change_db]
+      properties:
+        type:
+          type: string
+          enum: [pitch_step]
+          description: "Glitch type."
+        start_sec:
+          type: number
+          minimum: 0
+          description: "Where the pitch steps up, in seconds from the beginning of the recording."
+        end_sec:
+          type: number
+          minimum: 0
+          description: "Where the raised stretch ends, in seconds from the beginning of the recording."
+        semitones:
+          type: number
+          description: "Size of the step, in semitones."
+        vowel_change_db:
+          type: number
+          minimum: 0
+          description: "Change in vowel shape across the step, in dB."
+
     AudioGlitchesVoiceResponse:
       type: object
       required: [duration_sec, checked, settings, glitches]
@@ -1432,18 +1517,21 @@ components:
           properties:
             pitch_jump: { $ref: "#/components/schemas/AudioVoiceGlitchPitchJumpSettings" }
             rough_pitch: { $ref: "#/components/schemas/AudioVoiceGlitchRoughPitchSettings" }
+            pitch_step: { $ref: "#/components/schemas/AudioVoiceGlitchPitchStepSettings" }
         glitches:
           type: array
-          description: "Every glitch found, sorted by start_sec. Empty when none were found."
+          description: "Every glitch found, sorted by start_sec. Empty when none were found. A pitch_step that starts inside a listed pitch_jump or rough_pitch is left out, so one glitch is listed once."
           items:
             oneOf:
               - $ref: "#/components/schemas/AudioVoiceGlitchPitchJump"
               - $ref: "#/components/schemas/AudioVoiceGlitchRoughPitch"
+              - $ref: "#/components/schemas/AudioVoiceGlitchPitchStep"
             discriminator:
               propertyName: type
               mapping:
                 pitch_jump: "#/components/schemas/AudioVoiceGlitchPitchJump"
                 rough_pitch: "#/components/schemas/AudioVoiceGlitchRoughPitch"
+                pitch_step: "#/components/schemas/AudioVoiceGlitchPitchStep"
 
     AudioMidSideRequest:
       allOf:
@@ -3624,7 +3712,7 @@ paths:
         - "Audio Analysis"
       summary: "Find voice glitches (alpha)"
       operationId: glitchesVoice
-      description: "Alpha: tuned and tested on one text-to-speech voice, and it misses glitches, so an empty list does not prove a recording is clean. Finds glitches in a speaking voice and returns each one with its type and its start and end time. pitch_jump is a sudden upward pitch jump inside one vowel that is over within a moment; it found 73% to 82% of planted glitches. rough_pitch is a vowel that jumps up and turns rough because its voice periods stop repeating evenly; it is built from one real example and found 5% of planted glitches. Every detection threshold can be set per request, and the response returns the settings it used. Use async_job for long recordings."
+      description: "Alpha: tuned and tested on one text-to-speech voice, and it misses glitches, so an empty list does not prove a recording is clean. Finds glitches in a speaking voice and returns each one with its type and its start and end time. pitch_jump is a sudden upward pitch jump inside one vowel that is over within a moment; it found 73% to 82% of planted glitches. rough_pitch is a vowel that jumps up and turns rough because its voice periods stop repeating evenly; it is built from one real example and found 5% of planted glitches. pitch_step is a vowel whose pitch steps up and stays up; it is built from one real example and found 11% of planted steps of 2.5 semitones, 60% of 3.5 and 75% of 4.5. Every detection threshold can be set per request, and the response returns the settings it used. Use async_job for long recordings."
       requestBody:
         required: true
         content:

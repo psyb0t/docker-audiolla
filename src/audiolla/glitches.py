@@ -7,6 +7,8 @@ a detector and a settings dataclass whose defaults are the tuned values:
   a moment.
 - `rough_pitch`: a vowel that sits well above the usual pitch while its voice periods
   repeat only weakly, at that pitch and at half of it. Tuned on one real example.
+- `pitch_step`: a loud vowel whose pitch steps up and stays up. Tuned on one real
+  example.
 
 numpy, scipy, soundfile and parselmouth are imported inside the functions that
 use them, so the dev image (no ML stack) can import this module for unit tests.
@@ -31,6 +33,7 @@ _log = logging.getLogger("audiolla.glitches")
 
 GLITCH_TYPE_PITCH_JUMP = "pitch_jump"
 GLITCH_TYPE_ROUGH_PITCH = "rough_pitch"
+GLITCH_TYPE_PITCH_STEP = "pitch_step"
 
 WORKING_RATE = 48000
 
@@ -76,6 +79,13 @@ _REPEAT_CLEAN_STRENGTH = 0.75
 _REPEAT_LOUD_PERCENTILE = 90
 _REPEAT_SILENCE_DB = -40.0
 _REPEAT_FLOOR = 1e-6
+
+# pitch_step: the recording's loud level, and how far around the step its own level is
+# read. A step that starts within a glitch of another type, or this close to it, is the
+# same event.
+_STEP_LOUD_PERCENTILE = 95
+_STEP_LEVEL_REACH_SEC = 0.03
+_SAME_GLITCH_SEC = 0.02
 
 _TIME_DECIMALS = 3
 _VALUE_DECIMALS = 2
@@ -145,6 +155,34 @@ def rough_pitch_settings(values: Mapping[str, Any] | None) -> RoughPitchSettings
     return settings
 
 
+@dataclass(frozen=True)
+class PitchStepSettings:
+    """Thresholds for `pitch_step`. Field names match the OpenAPI settings schema."""
+
+    min_jump_semitones: float = 2.5
+    min_duration_sec: float = 0.05
+    max_level_dip_db: float = 6.0
+    max_vowel_change_db: float = 6.0
+    max_level_drop_db: float = 7.0
+    max_gap_sec: float = 0.07
+    pitch_floor_hz: float = 65.0
+    pitch_ceiling_hz: float = 450.0
+    min_input_sec: float = 0.5
+
+
+def pitch_step_settings(values: Mapping[str, Any] | None) -> PitchStepSettings:
+    """Build pitch_step settings from caller values; omitted or None fields keep defaults.
+
+    Raises VoiceGlitchError when pitch_floor_hz is not below pitch_ceiling_hz.
+    """
+    given = {key: value for key, value in (values or {}).items() if value is not None}
+    settings = PitchStepSettings(**given)
+    if settings.pitch_floor_hz >= settings.pitch_ceiling_hz:
+        raise VoiceGlitchError("pitch_floor_hz must be < pitch_ceiling_hz")
+
+    return settings
+
+
 def resolve_types(types: Iterable[str] | None) -> list[str]:
     """Return the glitch types to check: every type for None or empty.
 
@@ -188,6 +226,7 @@ def find_voice_glitches(
     found: list[dict] = []
     for name in checked:
         found.extend(_DETECTORS[name].detect(audio, rate, settings_by_type[name]))
+    found = _without_repeated_steps(found)
     found.sort(key=lambda glitch: glitch["start_sec"])
 
     _log.info(
@@ -205,6 +244,23 @@ def find_voice_glitches(
         "settings": {name: asdict(settings_by_type[name]) for name in checked},
         "glitches": [_rounded(glitch) for glitch in found],
     }
+
+
+def _without_repeated_steps(found: list[dict]) -> list[dict]:
+    """Drop each pitch_step that starts inside a glitch of another type."""
+    others = [g for g in found if g["type"] != GLITCH_TYPE_PITCH_STEP]
+    steps = [
+        g
+        for g in found
+        if g["type"] == GLITCH_TYPE_PITCH_STEP
+        and not any(
+            other["start_sec"] - _SAME_GLITCH_SEC
+            <= g["start_sec"]
+            <= other["end_sec"] + _SAME_GLITCH_SEC
+            for other in others
+        )
+    ]
+    return others + steps
 
 
 def _decode_mono(raw: bytes, filename: str) -> tuple[np.ndarray, int]:
@@ -605,6 +661,55 @@ def _rough_runs(
     return [run for run in runs if len(run) * _REPEAT_STEP_SEC >= needed]
 
 
+def _find_pitch_steps(
+    audio: np.ndarray,
+    rate: int,
+    settings: PitchStepSettings,
+) -> list[dict]:
+    """Upward steps inside a loud vowel after which the pitch stays up."""
+    if len(audio) / rate < settings.min_input_sec:
+        _log.debug(
+            "recording shorter than min_input_sec, skipped",
+            extra={"reason": "short_input", "min_input_sec": settings.min_input_sec},
+        )
+        return []
+
+    import numpy as np
+    import parselmouth
+
+    tracking = PitchJumpSettings(
+        min_jump_semitones=settings.min_jump_semitones,
+        max_gap_sec=settings.max_gap_sec,
+        pitch_floor_hz=settings.pitch_floor_hz,
+        pitch_ceiling_hz=settings.pitch_ceiling_hz,
+    )
+    try:
+        times, _ = _pitch_track(audio, rate, tracking)
+        jumps = _pitch_jumps(audio, rate, tracking)
+    except parselmouth.PraatError as exc:
+        raise AudioConversionError(f"pitch analysis failed: {exc}") from exc
+
+    level = _loudness(audio, rate, times)
+    quietest = np.percentile(level, _STEP_LOUD_PERCENTILE) - settings.max_level_drop_db
+    found = []
+    for jump in jumps:
+        if jump["semitones"] < settings.min_jump_semitones:
+            continue
+        if jump["raised_sec"] < settings.min_duration_sec:
+            continue
+        if jump["dip_db"] > settings.max_level_dip_db:
+            continue
+        if level[np.abs(times - jump["at"]) < _STEP_LEVEL_REACH_SEC].min() < quietest:
+            continue
+        change = _vowel_change(audio, rate, jump["at"], tracking.vowel_lifter)
+        if change >= settings.max_vowel_change_db:
+            continue
+        glitch = _glitch(jump["at"], jump["raised_end"], jump["semitones"], change)
+        found.append({**glitch, "type": GLITCH_TYPE_PITCH_STEP})
+
+    return found
+
+
 @dataclass(frozen=True)
 class GlitchType:
     """One glitch type: its detector and the settings dataclass it takes."""
@@ -616,4 +721,5 @@ class GlitchType:
 _DETECTORS: dict[str, GlitchType] = {
     GLITCH_TYPE_PITCH_JUMP: GlitchType(detect=_find_pitch_jumps, settings=PitchJumpSettings),
     GLITCH_TYPE_ROUGH_PITCH: GlitchType(detect=_find_rough_pitch, settings=RoughPitchSettings),
+    GLITCH_TYPE_PITCH_STEP: GlitchType(detect=_find_pitch_steps, settings=PitchStepSettings),
 }

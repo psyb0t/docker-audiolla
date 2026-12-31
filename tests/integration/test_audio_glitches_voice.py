@@ -34,6 +34,8 @@ _JUMP_SEMITONES = 7.0
 _JUMP_AT_SEC = 1.0
 _JUMP_LONG_SEC = 0.06
 _TOLERANCE_SEC = 0.02
+_STEP_SEMITONES = 3.0
+_STEP_LONG_SEC = 0.14
 _ROUGH_LONG_SEC = 0.2
 _ROUGH_UNEVENNESS = 0.1
 _ROUGH_DICE = random.Random(7)
@@ -86,6 +88,12 @@ def _raised(t: float) -> float:
     return _BASE_HZ * (2 ** (_JUMP_SEMITONES / 12) if inside else 1.0)
 
 
+def _stepped(t: float) -> float:
+    """A step too small and too long for pitch_jump."""
+    inside = _JUMP_AT_SEC <= t < _JUMP_AT_SEC + _STEP_LONG_SEC
+    return _BASE_HZ * (2 ** (_STEP_SEMITONES / 12) if inside else 1.0)
+
+
 def _rough(t: float) -> float:
     """The raised pitch with every voice period a different length."""
     if not _JUMP_AT_SEC <= t < _JUMP_AT_SEC + _ROUGH_LONG_SEC:
@@ -114,6 +122,7 @@ def fixtures() -> dict[str, Path]:
     return {
         "clean": _write("glitch-clean.wav", [steady]),
         "planted": _write("glitch-planted.wav", [planted]),
+        "step": _write("glitch-step.wav", [_vowel(2.0, _stepped)]),
         "rough": _write("glitch-rough.wav", [_vowel(2.0, _rough)]),
         "glide": _write("glitch-glide.wav", [_vowel(2.0, _glide)]),
         "silence": _write(
@@ -147,7 +156,7 @@ def _find(client: httpx.Client, path: Path, **body: object) -> dict:
 
 def test_clean_vowel_has_no_glitches(client: httpx.Client, fixtures) -> None:
     body = _find(client, fixtures["clean"])
-    assert body["checked"] == ["pitch_jump", "rough_pitch"]
+    assert body["checked"] == ["pitch_jump", "rough_pitch", "pitch_step"]
     assert body["glitches"] == []
     assert body["duration_sec"] == pytest.approx(2.0, abs=0.01)
     assert body["settings"]["pitch_jump"]["min_jump_semitones"] == 3.6
@@ -165,6 +174,32 @@ def test_planted_jump_is_found_where_it_was_planted(client: httpx.Client, fixtur
     assert glitch["semitones"] == pytest.approx(_JUMP_SEMITONES, abs=1.0)
 
 
+def test_step_is_found_where_it_was_planted(client: httpx.Client, fixtures) -> None:
+    glitches = _find(client, fixtures["step"])["glitches"]
+    assert len(glitches) == 1, glitches
+    glitch = glitches[0]
+    assert glitch["type"] == "pitch_step"
+    assert glitch["start_sec"] == pytest.approx(_JUMP_AT_SEC, abs=_TOLERANCE_SEC)
+    assert glitch["end_sec"] == pytest.approx(
+        _JUMP_AT_SEC + _STEP_LONG_SEC, abs=_TOLERANCE_SEC
+    )
+    assert glitch["semitones"] == pytest.approx(_STEP_SEMITONES, abs=0.5)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"types": ["pitch_jump", "rough_pitch"]},
+        {"pitch_step": {"min_jump_semitones": 4.0}},
+        {"pitch_step": {"min_duration_sec": 0.2}},
+    ],
+)
+def test_step_is_left_out_by_type_or_stricter_settings(
+    client: httpx.Client, fixtures, body: dict
+) -> None:
+    assert _find(client, fixtures["step"], **body)["glitches"] == []
+
+
 def test_rough_vowel_is_found_where_it_was_planted(client: httpx.Client, fixtures) -> None:
     glitches = _find(client, fixtures["rough"])["glitches"]
     assert len(glitches) == 1, glitches
@@ -180,7 +215,10 @@ def test_rough_vowel_is_found_where_it_was_planted(client: httpx.Client, fixture
 
 @pytest.mark.parametrize(
     "body",
-    [{"types": ["pitch_jump"]}, {"rough_pitch": {"min_duration_sec": 0.3}}],
+    [
+        {"types": ["pitch_jump"]},
+        {"types": ["rough_pitch"], "rough_pitch": {"min_duration_sec": 0.3}},
+    ],
 )
 def test_rough_vowel_is_left_out_by_type_or_stricter_settings(
     client: httpx.Client, fixtures, body: dict
@@ -217,7 +255,7 @@ def test_short_input_is_skipped_unless_min_input_sec_allows_it(
 def test_stricter_settings_hide_the_planted_jump(
     client: httpx.Client, fixtures, settings: dict
 ) -> None:
-    body = _find(client, fixtures["planted"], pitch_jump=settings)
+    body = _find(client, fixtures["planted"], types=["pitch_jump"], pitch_jump=settings)
     assert body["glitches"] == []
     for key, value in settings.items():
         assert body["settings"]["pitch_jump"][key] == value
@@ -228,7 +266,7 @@ def test_bad_settings_and_types_are_rejected(client: httpx.Client, fixtures) -> 
     unknown = client.post(_ENDPOINT, json={"file_path": rel, "types": ["click"]})
     assert unknown.status_code == 400
     assert unknown.json() == {
-        "detail": "unknown types ['click']; valid: ['pitch_jump', 'rough_pitch']"
+        "detail": "unknown types ['click']; valid: ['pitch_jump', 'pitch_step', 'rough_pitch']"
     }
     out_of_range = client.post(
         _ENDPOINT, json={"file_path": rel, "pitch_jump": {"min_jump_semitones": 0}}

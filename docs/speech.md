@@ -36,6 +36,9 @@ The finder reports each glitch with its type and where it starts and ends, so yo
 | --- | --- | --- |
 | `pitch_jump` | The voice jumps up in pitch in the middle of a vowel for a moment, which sounds robotic. Jumps that come with a drop in loudness or a change of vowel are skipped, since those are normal speech between two sounds. | Found 73% to 82% of the glitches planted into clean takes. |
 | `rough_pitch` | A vowel jumps up and turns rough, because its voice periods stop repeating evenly. | Built from one real example, which it finds. Found 5% of 316 planted glitches and flagged none of 159 clean lines, so treat a hit as worth a listen and an empty result as no information. |
+| `pitch_step` | The pitch of a loud vowel steps up and stays up. | Built from one real example, which it finds. Found 11% of planted steps of 2.5 semitones, 35% of 3, 60% of 3.5 and 75% of 4.5. Flagged none of 257 clean English lines, and 7 of 560 lines the same voice spoke in seven other languages; nobody has listened to those 7. |
+
+Each request checks all three types unless you pick some with `types`. A `pitch_step` that starts inside a listed `pitch_jump` or `rough_pitch` is left out, so one glitch is listed once.
 
 ```bash
 curl -s http://localhost:8000/v1/audio/glitches/voice \
@@ -46,7 +49,7 @@ curl -s http://localhost:8000/v1/audio/glitches/voice \
 ```json
 {
   "duration_sec": 12.4,
-  "checked": ["pitch_jump", "rough_pitch"],
+  "checked": ["pitch_jump", "rough_pitch", "pitch_step"],
   "settings": {
     "pitch_jump": {
       "min_jump_semitones": 3.6,
@@ -55,6 +58,10 @@ curl -s http://localhost:8000/v1/audio/glitches/voice \
     },
     "rough_pitch": {
       "min_duration_sec": 0.1,
+      "...": "every setting, defaults filled in"
+    },
+    "pitch_step": {
+      "min_jump_semitones": 2.5,
       "...": "every setting, defaults filled in"
     }
   },
@@ -72,6 +79,13 @@ curl -s http://localhost:8000/v1/audio/glitches/voice \
       "end_sec": 8.344,
       "semitones": 6.9,
       "repeat_strength": 0.44
+    },
+    {
+      "type": "pitch_step",
+      "start_sec": 10.27,
+      "end_sec": 10.41,
+      "semitones": 2.96,
+      "vowel_change_db": 3.73
     }
   ]
 }
@@ -108,6 +122,20 @@ Settings for `rough_pitch`:
 | `min_repeat_strength` | 0.22 | Weakest repeat still treated as voice. |
 | `max_level_drop_db` | 10 | How far below the loud parts a section may be and still be checked. |
 | `max_gap_sec` | 0.04 | Longest break inside one rough section. |
+
+Settings for `pitch_step`:
+
+| Setting | Default | What it controls |
+| --- | --- | --- |
+| `min_jump_semitones` | 2.5 | Smallest upward step that counts. |
+| `min_duration_sec` | 0.05 | Shortest time the pitch has to stay up. |
+| `max_level_dip_db` | 6.0 | Largest loudness drop allowed across the step. |
+| `max_vowel_change_db` | 6.0 | Largest change in vowel shape allowed across the step. |
+| `max_level_drop_db` | 7.0 | How far below the loud parts the step may be and still be checked. |
+| `max_gap_sec` | 0.07 | Longest unvoiced gap allowed between the pitch before and after. |
+| `pitch_floor_hz` | 65 | Lowest pitch tracked. Raise it for a high voice. |
+| `pitch_ceiling_hz` | 450 | Highest pitch tracked. |
+| `min_input_sec` | 0.5 | Shorter recordings return no `pitch_step`. |
 
 Use `async_job: true` for long recordings and read the result from the job.
 

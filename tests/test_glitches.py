@@ -20,16 +20,19 @@ from audiolla.audio import AudioConversionError
 from audiolla.glitches import (
     GlitchType,
     PitchJumpSettings,
+    PitchStepSettings,
     RoughPitchSettings,
     VoiceGlitchError,
     find_voice_glitches,
     pitch_jump_settings,
+    pitch_step_settings,
     resolve_types,
     rough_pitch_settings,
 )
 from audiolla.jobs import JobQueue
 from audiolla.schema import (
     AudioVoiceGlitchPitchJumpSettings,
+    AudioVoiceGlitchPitchStepSettings,
     AudioVoiceGlitchRoughPitchSettings,
 )
 from audiolla.schema._generated import JobAcceptedResponse, JobRecord
@@ -40,7 +43,7 @@ _DEFAULTS = asdict(PitchJumpSettings())
 
 @pytest.mark.parametrize("types", [None, []])
 def test_no_types_means_every_type(types):
-    assert resolve_types(types) == ["pitch_jump", "rough_pitch"]
+    assert resolve_types(types) == ["pitch_jump", "rough_pitch", "pitch_step"]
 
 
 def test_repeated_types_are_checked_once():
@@ -50,12 +53,23 @@ def test_repeated_types_are_checked_once():
 def test_unknown_type_names_the_valid_ones():
     with pytest.raises(VoiceGlitchError) as caught:
         resolve_types(["pitch_jump", "click"])
-    assert str(caught.value) == "unknown types ['click']; valid: ['pitch_jump', 'rough_pitch']"
+    assert str(caught.value) == (
+        "unknown types ['click']; valid: ['pitch_jump', 'pitch_step', 'rough_pitch']"
+    )
 
 
 def test_settings_defaults_match_the_api_schema():
     assert AudioVoiceGlitchPitchJumpSettings().model_dump() == _DEFAULTS
     assert AudioVoiceGlitchRoughPitchSettings().model_dump() == asdict(RoughPitchSettings())
+    assert AudioVoiceGlitchPitchStepSettings().model_dump() == asdict(PitchStepSettings())
+
+
+def test_pitch_step_settings_keep_defaults_and_reject_crossed_pitch_limits():
+    settings = pitch_step_settings({"min_jump_semitones": 3.0, "max_gap_sec": None})
+    assert settings == PitchStepSettings(min_jump_semitones=3.0)
+    assert pitch_step_settings(None) == PitchStepSettings()
+    with pytest.raises(VoiceGlitchError, match="pitch_floor_hz must be < pitch_ceiling_hz"):
+        pitch_step_settings({"pitch_floor_hz": 300.0, "pitch_ceiling_hz": 200.0})
 
 
 def test_rough_pitch_settings_keep_defaults_for_omitted_and_null_fields():
@@ -163,6 +177,40 @@ def test_glitches_from_several_types_are_merged_by_start(monkeypatch):
     assert [item["type"] for item in result["glitches"]] == ["stub", "pitch_jump"]
 
 
+@pytest.mark.parametrize(
+    "types, expected",
+    [
+        (["pitch_jump", "pitch_step"], [("pitch_jump", 0.5), ("pitch_step", 1.5)]),
+        (["pitch_step", "pitch_jump"], [("pitch_jump", 0.5), ("pitch_step", 1.5)]),
+        (["pitch_step"], [("pitch_step", 0.51), ("pitch_step", 1.5)]),
+        (["rough_pitch", "pitch_step"], [("pitch_step", 0.51), ("rough_pitch", 1.4)]),
+    ],
+)
+def test_a_step_inside_another_glitch_is_listed_once(monkeypatch, types, expected):
+    steps = [{**_glitch(start, start + 0.08), "type": "pitch_step"} for start in (0.51, 1.5)]
+    monkeypatch.setattr(glitches, "_decode_mono", lambda raw, name: ([0.0] * 96000, 48000))
+    monkeypatch.setitem(
+        glitches._DETECTORS,
+        "pitch_jump",
+        GlitchType(detect=lambda a, r, s: [_glitch(0.5, 0.58)], settings=PitchJumpSettings),
+    )
+    monkeypatch.setitem(
+        glitches._DETECTORS,
+        "pitch_step",
+        GlitchType(detect=lambda a, r, s: steps, settings=PitchStepSettings),
+    )
+    rough = {**_glitch(1.4, 1.6), "type": "rough_pitch"}
+    monkeypatch.setitem(
+        glitches._DETECTORS,
+        "rough_pitch",
+        GlitchType(detect=lambda a, r, s: [rough], settings=RoughPitchSettings),
+    )
+
+    found = find_voice_glitches(b"audio", "a.wav", types)["glitches"]
+
+    assert [(item["type"], item["start_sec"]) for item in found] == expected
+
+
 def test_unknown_type_fails_before_decoding(monkeypatch):
     decode = MagicMock()
     monkeypatch.setattr(glitches, "_decode_mono", decode)
@@ -205,11 +253,12 @@ async def test_route_returns_the_result_with_default_settings(app_client):
     assert (raw, filename, types) == (
         b"audio",
         "narration.wav",
-        ["pitch_jump", "rough_pitch"],
+        ["pitch_jump", "rough_pitch", "pitch_step"],
     )
     assert settings == {
         "pitch_jump": PitchJumpSettings(),
         "rough_pitch": RoughPitchSettings(),
+        "pitch_step": PitchStepSettings(),
     }
 
 
@@ -220,6 +269,7 @@ async def test_route_passes_one_overridden_setting(app_client):
         "types": ["pitch_jump"],
         "pitch_jump": {"max_duration_sec": 0.05},
         "rough_pitch": {"min_duration_sec": 0.06},
+        "pitch_step": {"min_jump_semitones": 3.0},
     }
     async with client:
         response = await client.post(_ENDPOINT, json=body)
@@ -228,6 +278,7 @@ async def test_route_passes_one_overridden_setting(app_client):
     assert finder.call_args.args[3] == {
         "pitch_jump": PitchJumpSettings(max_duration_sec=0.05),
         "rough_pitch": RoughPitchSettings(min_duration_sec=0.06),
+        "pitch_step": PitchStepSettings(min_jump_semitones=3.0),
     }
 
 
@@ -237,8 +288,14 @@ async def test_route_passes_one_overridden_setting(app_client):
         (
             {"types": ["click"]},
             400,
-            "unknown types ['click']; valid: ['pitch_jump', 'rough_pitch']",
+            "unknown types ['click']; valid: ['pitch_jump', 'pitch_step', 'rough_pitch']",
         ),
+        (
+            {"pitch_step": {"pitch_floor_hz": 300, "pitch_ceiling_hz": 200}},
+            400,
+            "pitch_floor_hz must be < pitch_ceiling_hz",
+        ),
+        ({"pitch_step": {"min_jump_semitones": 0.1}}, 422, None),
         (
             {"rough_pitch": {"min_raise_semitones": 10}},
             400,

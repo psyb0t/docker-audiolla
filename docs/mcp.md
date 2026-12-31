@@ -94,7 +94,7 @@ See [workflows](workflows.md) and [jobs](jobs.md).
 | `repair_audio` | Declip and dehum (`declip`, `dehum`, `hum_freq` 50 or 60). |
 | `vad` | silero-vad speech and non-speech segments with timestamps and speech ratio. |
 | `diarize` | pyannote speaker diarization (`num_speakers`, `min_speakers`, `max_speakers`). Needs a Hugging Face token. |
-| `glitches_voice` | Alpha, tested on one text-to-speech voice. Finds voice glitches with their type and start and end time; `types` and the `pitch_jump` and `rough_pitch` thresholds work as in [voice glitch detection](speech.md#voice-glitch-detection-alpha). |
+| `glitches_voice` | Alpha, tested on one text-to-speech voice. Finds voice glitches with their type and start and end time; `types` and the `pitch_jump`, `rough_pitch` and `pitch_step` thresholds work as in [voice glitch detection](speech.md#voice-glitch-detection-alpha). |
 
 ### Mastering, dynamics and effects
 

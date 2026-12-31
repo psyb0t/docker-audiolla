@@ -136,10 +136,12 @@ from .engines import (
 from .engines.ffmpeg_render import visualize_modes
 from .glitches import (
     GLITCH_TYPE_PITCH_JUMP,
+    GLITCH_TYPE_PITCH_STEP,
     GLITCH_TYPE_ROUGH_PITCH,
     VoiceGlitchError,
     find_voice_glitches,
     pitch_jump_settings,
+    pitch_step_settings,
     rough_pitch_settings,
 )
 from .glitches import resolve_types as resolve_glitch_types
@@ -4301,6 +4303,9 @@ async def glitches_voice(req: AudioGlitchesVoiceRequest) -> JSONResponse:
             ),
             GLITCH_TYPE_ROUGH_PITCH: rough_pitch_settings(
                 req.rough_pitch.model_dump() if req.rough_pitch is not None else None
+            ),
+            GLITCH_TYPE_PITCH_STEP: pitch_step_settings(
+                req.pitch_step.model_dump() if req.pitch_step is not None else None
             ),
         }
     except VoiceGlitchError as exc:

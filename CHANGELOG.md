@@ -5,6 +5,15 @@ From v1.0.0 onward the REST API is stable — breaking changes will be major
 bumps and called out explicitly; minor bumps are additive, patch bumps are
 docs / build / fixes only.
 
+## v3.3.0. 2026-12-31
+
+The voice glitch finder looks for a third type, `pitch_step`: a loud vowel whose pitch steps up and stays up. It is alpha and built from one real example, which it finds. In planted tests it found 11% of steps of 2.5 semitones, 60% of 3.5 and 75% of 4.5. It flagged none of 257 clean English lines and 7 of 560 lines the same voice spoke in other languages.
+
+- Report each `pitch_step` with its start and end time, size in semitones and vowel change.
+- Set its thresholds per request in a `pitch_step` object, in REST and in the `glitches_voice` MCP tool.
+- Leave out a `pitch_step` that starts inside a listed `pitch_jump` or `rough_pitch`, so one glitch is listed once.
+- Requests that leave out `types` now check all three types, so `glitches` can hold `pitch_step` items. Send `types: ["pitch_jump", "rough_pitch"]` for the earlier results.
+
 ## v3.2.0. 2026-12-31
 
 The voice glitch finder looks for a second type, `rough_pitch`: a vowel that jumps up and turns rough because its voice periods stop repeating evenly. It is alpha and built from one real example. It finds that example, found 5% of 316 glitches planted into clean lines, and flagged none of 159 clean lines, so it misses most of them.
