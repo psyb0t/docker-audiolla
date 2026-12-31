@@ -5,6 +5,14 @@ From v1.0.0 onward the REST API is stable — breaking changes will be major
 bumps and called out explicitly; minor bumps are additive, patch bumps are
 docs / build / fixes only.
 
+## v3.2.0. 2026-12-31
+
+The voice glitch finder looks for a second type, `rough_pitch`: a vowel that jumps up and turns rough because its voice periods stop repeating evenly. It is alpha and built from one real example. It finds that example, found 5% of 316 glitches planted into clean lines, and flagged none of 159 clean lines, so it misses most of them.
+
+- Report each `rough_pitch` with its start and end time, how far it sits above the recording's usual pitch in semitones, and `repeat_strength`, where lower is rougher.
+- Set its thresholds per request in a `rough_pitch` object, in REST and in the `glitches_voice` MCP tool.
+- Requests that leave out `types` now check both types, so `glitches` can hold `rough_pitch` items. Send `types: ["pitch_jump"]` for the earlier results.
+
 ## v3.1.0. 2026-12-30
 
 Find glitches in text-to-speech output with `POST /v1/audio/glitches/voice` and the `glitches_voice` MCP tool. The finder is alpha. It was tuned and tested on one text-to-speech voice and found 73% to 82% of glitches planted into clean takes, so an empty result does not prove a recording is clean.

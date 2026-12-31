@@ -136,9 +136,11 @@ from .engines import (
 from .engines.ffmpeg_render import visualize_modes
 from .glitches import (
     GLITCH_TYPE_PITCH_JUMP,
+    GLITCH_TYPE_ROUGH_PITCH,
     VoiceGlitchError,
     find_voice_glitches,
     pitch_jump_settings,
+    rough_pitch_settings,
 )
 from .glitches import resolve_types as resolve_glitch_types
 from .input_resolver import resolve_input
@@ -4293,9 +4295,14 @@ async def glitches_voice(req: AudioGlitchesVoiceRequest) -> JSONResponse:
     validate_input_xor(req.file_path, req.file_url)
     try:
         types = resolve_glitch_types(req.types)
-        settings = pitch_jump_settings(
-            req.pitch_jump.model_dump() if req.pitch_jump is not None else None
-        )
+        settings = {
+            GLITCH_TYPE_PITCH_JUMP: pitch_jump_settings(
+                req.pitch_jump.model_dump() if req.pitch_jump is not None else None
+            ),
+            GLITCH_TYPE_ROUGH_PITCH: rough_pitch_settings(
+                req.rough_pitch.model_dump() if req.rough_pitch is not None else None
+            ),
+        }
     except VoiceGlitchError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -4304,9 +4311,7 @@ async def glitches_voice(req: AudioGlitchesVoiceRequest) -> JSONResponse:
             file=None, file_path=req.file_path, file_url=url_to_str(req.file_url)
         )
         try:
-            result = await asyncio.to_thread(
-                find_voice_glitches, raw, filename, types, {GLITCH_TYPE_PITCH_JUMP: settings}
-            )
+            result = await asyncio.to_thread(find_voice_glitches, raw, filename, types, settings)
         except AudioConversionError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return JSONResponse(result)

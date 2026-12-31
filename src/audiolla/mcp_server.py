@@ -57,8 +57,14 @@ from .audio import (
     transient_shape,
 )
 from .audio import multiband_compress as _multiband_compress_fn
-from .glitches import GLITCH_TYPE_PITCH_JUMP, find_voice_glitches, pitch_jump_settings
-from .schema import AudioVoiceGlitchPitchJumpSettings
+from .glitches import (
+    GLITCH_TYPE_PITCH_JUMP,
+    GLITCH_TYPE_ROUGH_PITCH,
+    find_voice_glitches,
+    pitch_jump_settings,
+    rough_pitch_settings,
+)
+from .schema import AudioVoiceGlitchPitchJumpSettings, AudioVoiceGlitchRoughPitchSettings
 from pydantic import ValidationError
 
 _log = logging.getLogger("audiolla.mcp")
@@ -2220,32 +2226,40 @@ def build_mcp_server(
         file_url: str | None = None,
         types: list[str] | None = None,
         pitch_jump: dict[str, Any] | None = None,
+        rough_pitch: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Alpha: tuned and tested on one text-to-speech voice, and it misses
-        about one glitch in five, so an empty list does not prove a recording
-        is clean. Finds glitches in a speaking voice. types: glitch types to
-        look for, only 'pitch_jump' so far; omit for every type. pitch_jump:
+        glitches, so an empty list does not prove a recording is clean. Finds
+        glitches in a speaking voice. types: glitch types to look for,
+        'pitch_jump' (a short upward jump inside a vowel; misses about one in
+        five) and 'rough_pitch' (a raised vowel that turns rough; built from
+        one real example, misses most); omit for every type. pitch_jump:
         optional thresholds (min_jump_semitones, max_level_dip_db,
         max_vowel_change_db, max_duration_sec, max_gap_sec,
         run_split_semitones, min_run_sec, pitch_floor_hz, pitch_ceiling_hz,
-        context_periods, max_context_sec, vowel_lifter, min_input_sec);
-        omitted fields keep their defaults. Returns duration_sec, checked,
-        settings (what each type ran with) and glitches, each with type,
-        start_sec, end_sec, semitones and vowel_change_db, sorted by start."""
+        context_periods, max_context_sec, vowel_lifter, min_input_sec).
+        rough_pitch: optional thresholds (min_duration_sec,
+        min_raise_semitones, max_raise_semitones, max_repeat_strength,
+        min_repeat_strength, max_level_drop_db, max_gap_sec). Omitted fields
+        keep their defaults. Returns duration_sec, checked, settings (what
+        each type ran with) and glitches sorted by start, each with type,
+        start_sec, end_sec and semitones, plus vowel_change_db for pitch_jump
+        or repeat_strength for rough_pitch."""
         try:
-            checked_settings = AudioVoiceGlitchPitchJumpSettings(**(pitch_jump or {}))
+            jump_values = AudioVoiceGlitchPitchJumpSettings(**(pitch_jump or {}))
         except ValidationError as exc:
             raise ValueError(f"invalid pitch_jump settings: {exc}") from exc
+        try:
+            rough_values = AudioVoiceGlitchRoughPitchSettings(**(rough_pitch or {}))
+        except ValidationError as exc:
+            raise ValueError(f"invalid rough_pitch settings: {exc}") from exc
         raw, filename = await _load_input(file_path, file_url)
         try:
-            settings = pitch_jump_settings(checked_settings.model_dump())
-            return await asyncio.to_thread(
-                find_voice_glitches,
-                raw,
-                filename,
-                types,
-                {GLITCH_TYPE_PITCH_JUMP: settings},
-            )
+            settings = {
+                GLITCH_TYPE_PITCH_JUMP: pitch_jump_settings(jump_values.model_dump()),
+                GLITCH_TYPE_ROUGH_PITCH: rough_pitch_settings(rough_values.model_dump()),
+            }
+            return await asyncio.to_thread(find_voice_glitches, raw, filename, types, settings)
         except AudioConversionError as exc:
             raise ValueError(str(exc)) from exc
 

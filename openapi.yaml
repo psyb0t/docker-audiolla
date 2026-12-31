@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: audiolla
-  version: "3.1.0"
+  version: "3.2.0"
   description: |
     Self-hosted audio-production REST + MCP API. Stem separation,
     restoration, mastering, MIR analysis, DSP transforms, loudness,
@@ -1221,13 +1221,15 @@ components:
         - type: object
           properties:
             types:
-              description: "Glitch types to look for. Choose pitch_jump. Omit or send an empty list for every type."
+              description: "Glitch types to look for. Choose from pitch_jump and rough_pitch. Omit or send an empty list for every type."
               type: array
               items:
                 type: string
               default: []
             pitch_jump:
               $ref: "#/components/schemas/AudioVoiceGlitchPitchJumpSettings"
+            rough_pitch:
+              $ref: "#/components/schemas/AudioVoiceGlitchRoughPitchSettings"
             async_job:
               description: "Queue the analysis and retrieve the same JSON result from the job status endpoint."
               type: boolean
@@ -1340,6 +1342,78 @@ components:
           minimum: 0
           description: "Change in vowel shape across the jump, in dB. 0 for glitches only a few voice periods long, which are found without this check."
 
+    AudioVoiceGlitchRoughPitchSettings:
+      type: object
+      description: "Thresholds for rough_pitch. Every field is optional; an omitted field keeps its default. A shorter min_duration_sec finds more glitches and flags more normal speech."
+      properties:
+        min_duration_sec:
+          description: "Shortest rough section that counts as a glitch, in seconds."
+          type: number
+          minimum: 0.02
+          maximum: 1.0
+          default: 0.1
+        min_raise_semitones:
+          description: "Smallest rise above the recording's usual pitch, in semitones. Must be below max_raise_semitones."
+          type: number
+          minimum: 0.5
+          maximum: 24
+          default: 3.9
+        max_raise_semitones:
+          description: "Largest rise above the recording's usual pitch, in semitones."
+          type: number
+          minimum: 0.5
+          maximum: 24
+          default: 9.2
+        max_repeat_strength:
+          description: "How well the sound may repeat from one voice period to the next and still count as rough, from 0 to 1. A clean vowel is close to 1. Must be above min_repeat_strength."
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.65
+        min_repeat_strength:
+          description: "Weakest repeat accepted at the raised pitch and at half of it, from 0 to 1. Below it the sound is treated as noise, such as a consonant."
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.22
+        max_level_drop_db:
+          description: "How far below the loud parts of the recording a section may be and still be checked, in dB."
+          type: number
+          minimum: 0
+          maximum: 60
+          default: 10
+        max_gap_sec:
+          description: "Longest break inside one rough section, in seconds."
+          type: number
+          minimum: 0
+          maximum: 0.5
+          default: 0.04
+
+    AudioVoiceGlitchRoughPitch:
+      type: object
+      required: [type, start_sec, end_sec, semitones, repeat_strength]
+      properties:
+        type:
+          type: string
+          enum: [rough_pitch]
+          description: "Glitch type."
+        start_sec:
+          type: number
+          minimum: 0
+          description: "Where the rough section starts, in seconds from the beginning of the recording."
+        end_sec:
+          type: number
+          minimum: 0
+          description: "Where the rough section ends, in seconds from the beginning of the recording."
+        semitones:
+          type: number
+          description: "How far the section sits above the recording's usual pitch, in semitones."
+        repeat_strength:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: "How well the sound repeats at the raised pitch, from 0 to 1. Lower is rougher."
+
     AudioGlitchesVoiceResponse:
       type: object
       required: [duration_sec, checked, settings, glitches]
@@ -1357,16 +1431,19 @@ components:
           description: "The settings each checked type ran with, defaults filled in, keyed by type."
           properties:
             pitch_jump: { $ref: "#/components/schemas/AudioVoiceGlitchPitchJumpSettings" }
+            rough_pitch: { $ref: "#/components/schemas/AudioVoiceGlitchRoughPitchSettings" }
         glitches:
           type: array
           description: "Every glitch found, sorted by start_sec. Empty when none were found."
           items:
             oneOf:
               - $ref: "#/components/schemas/AudioVoiceGlitchPitchJump"
+              - $ref: "#/components/schemas/AudioVoiceGlitchRoughPitch"
             discriminator:
               propertyName: type
               mapping:
                 pitch_jump: "#/components/schemas/AudioVoiceGlitchPitchJump"
+                rough_pitch: "#/components/schemas/AudioVoiceGlitchRoughPitch"
 
     AudioMidSideRequest:
       allOf:
@@ -3547,7 +3624,7 @@ paths:
         - "Audio Analysis"
       summary: "Find voice glitches (alpha)"
       operationId: glitchesVoice
-      description: "Alpha: tuned and tested on one text-to-speech voice. In planted tests it found 73% to 82% of glitches, so an empty list does not prove a recording is clean. Finds glitches in a speaking voice and returns each one with its type and its start and end time. The only type so far is pitch_jump: a sudden upward pitch jump inside one vowel that is over within a moment, the robotic sound text-to-speech voices make. Every detection threshold can be set per request, and the response returns the settings it used. Use async_job for long recordings."
+      description: "Alpha: tuned and tested on one text-to-speech voice, and it misses glitches, so an empty list does not prove a recording is clean. Finds glitches in a speaking voice and returns each one with its type and its start and end time. pitch_jump is a sudden upward pitch jump inside one vowel that is over within a moment; it found 73% to 82% of planted glitches. rough_pitch is a vowel that jumps up and turns rough because its voice periods stop repeating evenly; it is built from one real example and found 5% of planted glitches. Every detection threshold can be set per request, and the response returns the settings it used. Use async_job for long recordings."
       requestBody:
         required: true
         content:

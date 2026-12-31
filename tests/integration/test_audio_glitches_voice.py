@@ -9,6 +9,7 @@ written under ``.fixtures/`` and staged through ``PUT /v1/files``.
 from __future__ import annotations
 
 import math
+import random
 import secrets
 import struct
 import wave
@@ -33,6 +34,10 @@ _JUMP_SEMITONES = 7.0
 _JUMP_AT_SEC = 1.0
 _JUMP_LONG_SEC = 0.06
 _TOLERANCE_SEC = 0.02
+_ROUGH_LONG_SEC = 0.2
+_ROUGH_UNEVENNESS = 0.1
+_ROUGH_DICE = random.Random(7)
+_ROUGH_STEPS = [_ROUGH_DICE.uniform(-_ROUGH_UNEVENNESS, _ROUGH_UNEVENNESS) for _ in range(99)]
 
 
 def _vowel_weight(hertz: float) -> float:
@@ -81,6 +86,14 @@ def _raised(t: float) -> float:
     return _BASE_HZ * (2 ** (_JUMP_SEMITONES / 12) if inside else 1.0)
 
 
+def _rough(t: float) -> float:
+    """The raised pitch with every voice period a different length."""
+    if not _JUMP_AT_SEC <= t < _JUMP_AT_SEC + _ROUGH_LONG_SEC:
+        return _BASE_HZ
+    top = _BASE_HZ * 2 ** (_JUMP_SEMITONES / 12)
+    return top * (1 + _ROUGH_STEPS[int((t - _JUMP_AT_SEC) * top)])
+
+
 def _glide(t: float) -> float:
     progress = min(max((t - _JUMP_AT_SEC) / 0.4, 0.0), 1.0)
     return _BASE_HZ * 2 ** (_JUMP_SEMITONES * progress / 12)
@@ -101,6 +114,7 @@ def fixtures() -> dict[str, Path]:
     return {
         "clean": _write("glitch-clean.wav", [steady]),
         "planted": _write("glitch-planted.wav", [planted]),
+        "rough": _write("glitch-rough.wav", [_vowel(2.0, _rough)]),
         "glide": _write("glitch-glide.wav", [_vowel(2.0, _glide)]),
         "silence": _write(
             "glitch-silence.wav", [_vowel(2.0, _step_after_silence, _silent_gap)]
@@ -133,7 +147,7 @@ def _find(client: httpx.Client, path: Path, **body: object) -> dict:
 
 def test_clean_vowel_has_no_glitches(client: httpx.Client, fixtures) -> None:
     body = _find(client, fixtures["clean"])
-    assert body["checked"] == ["pitch_jump"]
+    assert body["checked"] == ["pitch_jump", "rough_pitch"]
     assert body["glitches"] == []
     assert body["duration_sec"] == pytest.approx(2.0, abs=0.01)
     assert body["settings"]["pitch_jump"]["min_jump_semitones"] == 3.6
@@ -149,6 +163,29 @@ def test_planted_jump_is_found_where_it_was_planted(client: httpx.Client, fixtur
         _JUMP_AT_SEC + _JUMP_LONG_SEC, abs=_TOLERANCE_SEC
     )
     assert glitch["semitones"] == pytest.approx(_JUMP_SEMITONES, abs=1.0)
+
+
+def test_rough_vowel_is_found_where_it_was_planted(client: httpx.Client, fixtures) -> None:
+    glitches = _find(client, fixtures["rough"])["glitches"]
+    assert len(glitches) == 1, glitches
+    glitch = glitches[0]
+    assert glitch["type"] == "rough_pitch"
+    assert glitch["start_sec"] == pytest.approx(_JUMP_AT_SEC, abs=_TOLERANCE_SEC)
+    assert glitch["end_sec"] == pytest.approx(
+        _JUMP_AT_SEC + _ROUGH_LONG_SEC, abs=_TOLERANCE_SEC
+    )
+    assert glitch["semitones"] == pytest.approx(_JUMP_SEMITONES, abs=1.0)
+    assert 0.22 < glitch["repeat_strength"] < 0.65
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"types": ["pitch_jump"]}, {"rough_pitch": {"min_duration_sec": 0.3}}],
+)
+def test_rough_vowel_is_left_out_by_type_or_stricter_settings(
+    client: httpx.Client, fixtures, body: dict
+) -> None:
+    assert _find(client, fixtures["rough"], **body)["glitches"] == []
 
 
 @pytest.mark.parametrize("name", ["glide", "silence"])
@@ -190,7 +227,9 @@ def test_bad_settings_and_types_are_rejected(client: httpx.Client, fixtures) -> 
     rel = _stage(client, fixtures["clean"])
     unknown = client.post(_ENDPOINT, json={"file_path": rel, "types": ["click"]})
     assert unknown.status_code == 400
-    assert unknown.json() == {"detail": "unknown types ['click']; valid: ['pitch_jump']"}
+    assert unknown.json() == {
+        "detail": "unknown types ['click']; valid: ['pitch_jump', 'rough_pitch']"
+    }
     out_of_range = client.post(
         _ENDPOINT, json={"file_path": rel, "pitch_jump": {"min_jump_semitones": 0}}
     )

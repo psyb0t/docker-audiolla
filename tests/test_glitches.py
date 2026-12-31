@@ -20,13 +20,18 @@ from audiolla.audio import AudioConversionError
 from audiolla.glitches import (
     GlitchType,
     PitchJumpSettings,
+    RoughPitchSettings,
     VoiceGlitchError,
     find_voice_glitches,
     pitch_jump_settings,
     resolve_types,
+    rough_pitch_settings,
 )
 from audiolla.jobs import JobQueue
-from audiolla.schema import AudioVoiceGlitchPitchJumpSettings
+from audiolla.schema import (
+    AudioVoiceGlitchPitchJumpSettings,
+    AudioVoiceGlitchRoughPitchSettings,
+)
 from audiolla.schema._generated import JobAcceptedResponse, JobRecord
 
 _ENDPOINT = "/v1/audio/glitches/voice"
@@ -35,7 +40,7 @@ _DEFAULTS = asdict(PitchJumpSettings())
 
 @pytest.mark.parametrize("types", [None, []])
 def test_no_types_means_every_type(types):
-    assert resolve_types(types) == ["pitch_jump"]
+    assert resolve_types(types) == ["pitch_jump", "rough_pitch"]
 
 
 def test_repeated_types_are_checked_once():
@@ -45,11 +50,36 @@ def test_repeated_types_are_checked_once():
 def test_unknown_type_names_the_valid_ones():
     with pytest.raises(VoiceGlitchError) as caught:
         resolve_types(["pitch_jump", "click"])
-    assert str(caught.value) == "unknown types ['click']; valid: ['pitch_jump']"
+    assert str(caught.value) == "unknown types ['click']; valid: ['pitch_jump', 'rough_pitch']"
 
 
 def test_settings_defaults_match_the_api_schema():
     assert AudioVoiceGlitchPitchJumpSettings().model_dump() == _DEFAULTS
+    assert AudioVoiceGlitchRoughPitchSettings().model_dump() == asdict(RoughPitchSettings())
+
+
+def test_rough_pitch_settings_keep_defaults_for_omitted_and_null_fields():
+    settings = rough_pitch_settings({"min_duration_sec": 0.06, "max_gap_sec": None})
+    assert settings == RoughPitchSettings(min_duration_sec=0.06)
+    assert rough_pitch_settings(None) == RoughPitchSettings()
+
+
+@pytest.mark.parametrize(
+    "values, message",
+    [
+        (
+            {"min_raise_semitones": 9.2},
+            "min_raise_semitones must be < max_raise_semitones",
+        ),
+        (
+            {"min_repeat_strength": 0.7},
+            "min_repeat_strength must be < max_repeat_strength",
+        ),
+    ],
+)
+def test_rough_pitch_settings_reject_crossed_limits(values, message):
+    with pytest.raises(VoiceGlitchError, match=message):
+        rough_pitch_settings(values)
 
 
 def test_settings_keep_defaults_for_omitted_and_null_fields():
@@ -126,7 +156,7 @@ def test_glitches_from_several_types_are_merged_by_start(monkeypatch):
         ),
     )
 
-    result = find_voice_glitches(b"audio", "a.wav", None)
+    result = find_voice_glitches(b"audio", "a.wav", ["pitch_jump", "stub"])
 
     assert result["checked"] == ["pitch_jump", "stub"]
     assert result["settings"] == {"pitch_jump": _DEFAULTS, "stub": {"threshold": 1.0}}
@@ -172,8 +202,15 @@ async def test_route_returns_the_result_with_default_settings(app_client):
     assert response.status_code == 200
     assert response.json() == _RESULT
     raw, filename, types, settings = finder.call_args.args
-    assert (raw, filename, types) == (b"audio", "narration.wav", ["pitch_jump"])
-    assert settings == {"pitch_jump": PitchJumpSettings()}
+    assert (raw, filename, types) == (
+        b"audio",
+        "narration.wav",
+        ["pitch_jump", "rough_pitch"],
+    )
+    assert settings == {
+        "pitch_jump": PitchJumpSettings(),
+        "rough_pitch": RoughPitchSettings(),
+    }
 
 
 async def test_route_passes_one_overridden_setting(app_client):
@@ -182,18 +219,32 @@ async def test_route_passes_one_overridden_setting(app_client):
         "file_path": "narration.wav",
         "types": ["pitch_jump"],
         "pitch_jump": {"max_duration_sec": 0.05},
+        "rough_pitch": {"min_duration_sec": 0.06},
     }
     async with client:
         response = await client.post(_ENDPOINT, json=body)
 
     assert response.status_code == 200
-    assert finder.call_args.args[3] == {"pitch_jump": PitchJumpSettings(max_duration_sec=0.05)}
+    assert finder.call_args.args[3] == {
+        "pitch_jump": PitchJumpSettings(max_duration_sec=0.05),
+        "rough_pitch": RoughPitchSettings(min_duration_sec=0.06),
+    }
 
 
 @pytest.mark.parametrize(
     "body, status, detail",
     [
-        ({"types": ["click"]}, 400, "unknown types ['click']; valid: ['pitch_jump']"),
+        (
+            {"types": ["click"]},
+            400,
+            "unknown types ['click']; valid: ['pitch_jump', 'rough_pitch']",
+        ),
+        (
+            {"rough_pitch": {"min_raise_semitones": 10}},
+            400,
+            "min_raise_semitones must be < max_raise_semitones",
+        ),
+        ({"rough_pitch": {"max_repeat_strength": 1.1}}, 422, None),
         (
             {"pitch_jump": {"pitch_floor_hz": 300, "pitch_ceiling_hz": 200}},
             400,

@@ -28,9 +28,14 @@ API reference: [Diarize a recording](/reference/diarize/).
 
 ## Voice glitch detection (alpha)
 
-This finder is alpha. It was tuned and tested on one text-to-speech voice, a Qwen3-TTS 1.7B model with one cloned voice. In tests with glitches planted into clean takes it found 73% to 82% of them, so an empty list does not prove a recording is clean. Other voices, real recordings and singing are untested. The thresholds and response fields may change before it leaves alpha.
+This finder is alpha. It was tuned and tested on one text-to-speech voice, a Qwen3-TTS 1.7B model with one cloned voice. It misses glitches, so an empty list does not prove a recording is clean. Other voices, real recordings and singing are untested. The thresholds and response fields may change before it leaves alpha.
 
-Text-to-speech voices sometimes jump up in pitch in the middle of a vowel for a moment, which sounds robotic. The finder reports each of these as a `pitch_jump` with where it starts and ends, so you can re-voice only the lines that have one. It skips jumps that come with a drop in loudness or a change of vowel, since those are normal speech between two sounds.
+The finder reports each glitch with its type and where it starts and ends, so you can re-voice only the lines that have one.
+
+| Type | What it finds | Tests so far |
+| --- | --- | --- |
+| `pitch_jump` | The voice jumps up in pitch in the middle of a vowel for a moment, which sounds robotic. Jumps that come with a drop in loudness or a change of vowel are skipped, since those are normal speech between two sounds. | Found 73% to 82% of the glitches planted into clean takes. |
+| `rough_pitch` | A vowel jumps up and turns rough, because its voice periods stop repeating evenly. | Built from one real example, which it finds. Found 5% of 316 planted glitches and flagged none of 159 clean lines, so treat a hit as worth a listen and an empty result as no information. |
 
 ```bash
 curl -s http://localhost:8000/v1/audio/glitches/voice \
@@ -41,11 +46,15 @@ curl -s http://localhost:8000/v1/audio/glitches/voice \
 ```json
 {
   "duration_sec": 12.4,
-  "checked": ["pitch_jump"],
+  "checked": ["pitch_jump", "rough_pitch"],
   "settings": {
     "pitch_jump": {
       "min_jump_semitones": 3.6,
       "max_level_dip_db": 6.0,
+      "...": "every setting, defaults filled in"
+    },
+    "rough_pitch": {
+      "min_duration_sec": 0.1,
       "...": "every setting, defaults filled in"
     }
   },
@@ -56,12 +65,21 @@ curl -s http://localhost:8000/v1/audio/glitches/voice \
       "end_sec": 3.432,
       "semitones": 19.7,
       "vowel_change_db": 3.7
+    },
+    {
+      "type": "rough_pitch",
+      "start_sec": 8.214,
+      "end_sec": 8.344,
+      "semitones": 6.9,
+      "repeat_strength": 0.44
     }
   ]
 }
 ```
 
-`types` picks the glitch types to look for; leave it out for all of them. Every threshold can be set in a `pitch_jump` object, and fields you leave out keep their defaults. Lower thresholds find more glitches and flag more normal speech.
+`types` picks the glitch types to look for; leave it out for all of them. Every threshold can be set in an object named after its type, and fields you leave out keep their defaults. Looser thresholds find more glitches and flag more normal speech.
+
+Settings for `pitch_jump`:
 
 | Setting | Default | What it controls |
 | --- | --- | --- |
@@ -77,7 +95,19 @@ curl -s http://localhost:8000/v1/audio/glitches/voice \
 | `context_periods` | 4 | Voice periods compared on each side of a very short glitch. |
 | `max_context_sec` | 0.14 | Longest context accepted around a very short glitch. |
 | `vowel_lifter` | 14 | Detail kept when comparing vowel shapes. |
-| `min_input_sec` | 0.5 | Shorter recordings return no glitches. |
+| `min_input_sec` | 0.5 | Shorter recordings return no `pitch_jump`. |
+
+Settings for `rough_pitch`:
+
+| Setting | Default | What it controls |
+| --- | --- | --- |
+| `min_duration_sec` | 0.1 | Shortest rough section that counts. |
+| `min_raise_semitones` | 3.9 | Smallest rise above the recording's usual pitch. |
+| `max_raise_semitones` | 9.2 | Largest rise above the recording's usual pitch. |
+| `max_repeat_strength` | 0.65 | How evenly the voice may repeat and still count as rough, from 0 to 1. |
+| `min_repeat_strength` | 0.22 | Weakest repeat still treated as voice. |
+| `max_level_drop_db` | 10 | How far below the loud parts a section may be and still be checked. |
+| `max_gap_sec` | 0.04 | Longest break inside one rough section. |
 
 Use `async_job: true` for long recordings and read the result from the job.
 

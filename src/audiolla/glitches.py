@@ -1,9 +1,12 @@
 """Voice glitch detection: find the robotic glitches a text-to-speech voice makes.
 
 Stateless DSP with no engine slug, like `audio.clip_detect`. Each glitch type has
-a detector and a settings dataclass whose defaults are the tuned values. The only
-type so far is `pitch_jump`: a sudden upward jump in pitch, inside one vowel, that
-is over within a moment.
+a detector and a settings dataclass whose defaults are the tuned values:
+
+- `pitch_jump`: a sudden upward jump in pitch, inside one vowel, that is over within
+  a moment.
+- `rough_pitch`: a vowel that sits well above the usual pitch while its voice periods
+  repeat only weakly, at that pitch and at half of it. Tuned on one real example.
 
 numpy, scipy, soundfile and parselmouth are imported inside the functions that
 use them, so the dev image (no ML stack) can import this module for unit tests.
@@ -27,6 +30,7 @@ if TYPE_CHECKING:
 _log = logging.getLogger("audiolla.glitches")
 
 GLITCH_TYPE_PITCH_JUMP = "pitch_jump"
+GLITCH_TYPE_ROUGH_PITCH = "rough_pitch"
 
 WORKING_RATE = 48000
 
@@ -58,6 +62,20 @@ _PERIOD_MIN_COUNT = 12
 _PERIOD_MAX_INSIDE = 10
 _PERIOD_REFIRE_SEC = 0.05
 _MERGE_DISTANCE_SEC = 0.1
+
+# Repeat strength for rough_pitch: normalized correlation of 50 ms windows at 8 kHz,
+# every 10 ms. The RoughPitchSettings defaults were tuned against these.
+_REPEAT_RATE = 8000
+_REPEAT_STEP_SEC = 0.01
+_REPEAT_HALF_WINDOW_SEC = 0.025
+_REPEAT_RANGE_HZ = (45, 400)
+_REPEAT_KEEP_PEAKS = 4
+_REPEAT_PAIR_PEAKS = 3
+_REPEAT_HALF_TOLERANCE = 0.05
+_REPEAT_CLEAN_STRENGTH = 0.75
+_REPEAT_LOUD_PERCENTILE = 90
+_REPEAT_SILENCE_DB = -40.0
+_REPEAT_FLOOR = 1e-6
 
 _TIME_DECIMALS = 3
 _VALUE_DECIMALS = 2
@@ -95,6 +113,34 @@ def pitch_jump_settings(values: Mapping[str, Any] | None) -> PitchJumpSettings:
     settings = PitchJumpSettings(**given)
     if settings.pitch_floor_hz >= settings.pitch_ceiling_hz:
         raise VoiceGlitchError("pitch_floor_hz must be < pitch_ceiling_hz")
+
+    return settings
+
+
+@dataclass(frozen=True)
+class RoughPitchSettings:
+    """Thresholds for `rough_pitch`. Field names match the OpenAPI settings schema."""
+
+    min_duration_sec: float = 0.1
+    min_raise_semitones: float = 3.9
+    max_raise_semitones: float = 9.2
+    max_repeat_strength: float = 0.65
+    min_repeat_strength: float = 0.22
+    max_level_drop_db: float = 10.0
+    max_gap_sec: float = 0.04
+
+
+def rough_pitch_settings(values: Mapping[str, Any] | None) -> RoughPitchSettings:
+    """Build rough_pitch settings from caller values; omitted or None fields keep defaults.
+
+    Raises VoiceGlitchError when a lower limit is not below its upper limit.
+    """
+    given = {key: value for key, value in (values or {}).items() if value is not None}
+    settings = RoughPitchSettings(**given)
+    if settings.min_raise_semitones >= settings.max_raise_semitones:
+        raise VoiceGlitchError("min_raise_semitones must be < max_raise_semitones")
+    if settings.min_repeat_strength >= settings.max_repeat_strength:
+        raise VoiceGlitchError("min_repeat_strength must be < max_repeat_strength")
 
     return settings
 
@@ -443,6 +489,123 @@ def _short_jump_at(
 
 
 @dataclass(frozen=True)
+class _RepeatFrame:
+    """One 10 ms step: its time, level, and the strongest repeats as (Hz, strength)."""
+
+    at: float
+    level_db: float
+    peaks: list[tuple[float, float]]
+
+
+def _find_rough_pitch(
+    audio: np.ndarray,
+    rate: int,
+    settings: RoughPitchSettings,
+) -> list[dict]:
+    """Stretches well above the usual pitch where the voice repeats only weakly."""
+    import numpy as np
+
+    frames = _repeat_frames(audio, rate)
+    clean = [f.peaks[0][0] for f in frames if f.peaks and f.peaks[0][1] > _REPEAT_CLEAN_STRENGTH]
+    if not clean:
+        _log.debug("no clean voice to compare with, skipped", extra={"reason": "no_usual_pitch"})
+        return []
+
+    usual_hz = float(np.median(clean))
+    loudest = np.percentile([f.level_db for f in frames], _REPEAT_LOUD_PERCENTILE)
+    quietest = loudest - settings.max_level_drop_db
+    rough = []
+    for frame in frames:
+        if frame.level_db <= quietest:
+            continue
+        pair = _rough_pair(frame.peaks, usual_hz, settings)
+        if pair is not None:
+            rough.append((frame.at, *pair))
+
+    return [
+        {
+            "type": GLITCH_TYPE_ROUGH_PITCH,
+            "start_sec": float(run[0][0]),
+            "end_sec": float(run[-1][0] + _REPEAT_STEP_SEC),
+            "semitones": float(12 * np.log2(np.median([hz for _, hz, _ in run]) / usual_hz)),
+            "repeat_strength": float(np.mean([strength for _, _, strength in run])),
+        }
+        for run in _rough_runs(rough, settings)
+    ]
+
+
+def _repeat_frames(audio: np.ndarray, rate: int) -> list[_RepeatFrame]:
+    """How strongly the sound repeats, and at which rates, around every step."""
+    import numpy as np
+    from scipy.signal import resample_poly
+
+    audio = resample_poly(audio, _REPEAT_RATE, rate)
+    half = int(_REPEAT_HALF_WINDOW_SEC * _REPEAT_RATE)
+    low_hz, high_hz = _REPEAT_RANGE_HZ
+    shifts = np.arange(_REPEAT_RATE // high_hz, _REPEAT_RATE // low_hz)
+    edge = half + int(shifts[-1])
+    first = (edge - half - shifts // 2)[:, None] + np.arange(2 * half)
+    second = first + shifts[:, None]
+    frames = []
+    for middle in range(edge, len(audio) - edge, int(_REPEAT_STEP_SEC * _REPEAT_RATE)):
+        loudness = np.sqrt((audio[middle - half : middle + half] ** 2).mean())
+        level_db = float(20 * np.log10(loudness + _REPEAT_FLOOR))
+        at = middle / _REPEAT_RATE
+        if level_db < _REPEAT_SILENCE_DB:
+            frames.append(_RepeatFrame(at, level_db, []))
+            continue
+        part = audio[middle - edge : middle + edge]
+        a, b = part[first], part[second]
+        energy = np.sqrt((a * a).sum(1) * (b * b).sum(1)) + _REPEAT_FLOOR**2
+        value = (a * b).sum(1) / energy
+        inner = value[1:-1]
+        top = np.flatnonzero((inner > value[:-2]) & (inner >= value[2:])) + 1
+        top = top[np.argsort(-value[top])][:_REPEAT_KEEP_PEAKS]
+        peaks = [(float(_REPEAT_RATE / shifts[i]), float(value[i])) for i in top]
+        frames.append(_RepeatFrame(at, level_db, peaks))
+
+    return frames
+
+
+def _rough_pair(
+    peaks: list[tuple[float, float]],
+    usual_hz: float,
+    settings: RoughPitchSettings,
+) -> tuple[float, float] | None:
+    """The raised (Hz, strength) that also repeats at half its rate, or None if not rough."""
+    if not peaks or peaks[0][1] >= settings.max_repeat_strength:
+        return None
+
+    lowest_hz = usual_hz * 2 ** (settings.min_raise_semitones / 12)
+    highest_hz = usual_hz * 2 ** (settings.max_raise_semitones / 12)
+    strong = [p for p in peaks[:_REPEAT_PAIR_PEAKS] if p[1] > settings.min_repeat_strength]
+    for hz, strength in strong:
+        if not lowest_hz < hz < highest_hz:
+            continue
+        if any(abs(hz / (2 * half_hz) - 1) < _REPEAT_HALF_TOLERANCE for half_hz, _ in strong):
+            return hz, strength
+
+    return None
+
+
+def _rough_runs(
+    rough: list[tuple[float, float, float]],
+    settings: RoughPitchSettings,
+) -> list[list[tuple[float, float, float]]]:
+    """Group rough steps across short gaps; keep groups with enough rough time in them."""
+    tolerance = _REPEAT_STEP_SEC / 2
+    runs: list[list[tuple[float, float, float]]] = []
+    for step in rough:
+        if runs and step[0] - runs[-1][-1][0] <= settings.max_gap_sec + tolerance:
+            runs[-1].append(step)
+            continue
+        runs.append([step])
+
+    needed = settings.min_duration_sec - tolerance
+    return [run for run in runs if len(run) * _REPEAT_STEP_SEC >= needed]
+
+
+@dataclass(frozen=True)
 class GlitchType:
     """One glitch type: its detector and the settings dataclass it takes."""
 
@@ -452,4 +615,5 @@ class GlitchType:
 
 _DETECTORS: dict[str, GlitchType] = {
     GLITCH_TYPE_PITCH_JUMP: GlitchType(detect=_find_pitch_jumps, settings=PitchJumpSettings),
+    GLITCH_TYPE_ROUGH_PITCH: GlitchType(detect=_find_rough_pitch, settings=RoughPitchSettings),
 }

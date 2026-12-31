@@ -1106,12 +1106,107 @@ class AudioVoiceGlitchPitchJump(BaseModel):
     ]
 
 
+class AudioVoiceGlitchRoughPitchSettings(BaseModel):
+    min_duration_sec: Annotated[
+        float,
+        Field(
+            description='Shortest rough section that counts as a glitch, in seconds.',
+            ge=0.02,
+            le=1.0,
+        ),
+    ] = 0.1
+    min_raise_semitones: Annotated[
+        float,
+        Field(
+            description="Smallest rise above the recording's usual pitch, in semitones. Must be below max_raise_semitones.",
+            ge=0.5,
+            le=24.0,
+        ),
+    ] = 3.9
+    max_raise_semitones: Annotated[
+        float,
+        Field(
+            description="Largest rise above the recording's usual pitch, in semitones.",
+            ge=0.5,
+            le=24.0,
+        ),
+    ] = 9.2
+    max_repeat_strength: Annotated[
+        float,
+        Field(
+            description='How well the sound may repeat from one voice period to the next and still count as rough, from 0 to 1. A clean vowel is close to 1. Must be above min_repeat_strength.',
+            ge=0.0,
+            le=1.0,
+        ),
+    ] = 0.65
+    min_repeat_strength: Annotated[
+        float,
+        Field(
+            description='Weakest repeat accepted at the raised pitch and at half of it, from 0 to 1. Below it the sound is treated as noise, such as a consonant.',
+            ge=0.0,
+            le=1.0,
+        ),
+    ] = 0.22
+    max_level_drop_db: Annotated[
+        float,
+        Field(
+            description='How far below the loud parts of the recording a section may be and still be checked, in dB.',
+            ge=0.0,
+            le=60.0,
+        ),
+    ] = 10
+    max_gap_sec: Annotated[
+        float,
+        Field(
+            description='Longest break inside one rough section, in seconds.',
+            ge=0.0,
+            le=0.5,
+        ),
+    ] = 0.04
+
+
+class AudioVoiceGlitchRoughPitch(BaseModel):
+    type: Annotated[Literal['rough_pitch'], Field(description='Glitch type.')]
+    start_sec: Annotated[
+        float,
+        Field(
+            description='Where the rough section starts, in seconds from the beginning of the recording.',
+            ge=0.0,
+        ),
+    ]
+    end_sec: Annotated[
+        float,
+        Field(
+            description='Where the rough section ends, in seconds from the beginning of the recording.',
+            ge=0.0,
+        ),
+    ]
+    semitones: Annotated[
+        float,
+        Field(
+            description="How far the section sits above the recording's usual pitch, in semitones."
+        ),
+    ]
+    repeat_strength: Annotated[
+        float,
+        Field(
+            description='How well the sound repeats at the raised pitch, from 0 to 1. Lower is rougher.',
+            ge=0.0,
+            le=1.0,
+        ),
+    ]
+
+
 class Settings(BaseModel):
     pitch_jump: AudioVoiceGlitchPitchJumpSettings | None = None
+    rough_pitch: AudioVoiceGlitchRoughPitchSettings | None = None
 
 
-class Glitches(RootModel[AudioVoiceGlitchPitchJump]):
-    root: Annotated[AudioVoiceGlitchPitchJump, Field(discriminator='type')]
+class Glitches(RootModel[AudioVoiceGlitchPitchJump | AudioVoiceGlitchRoughPitch]):
+    root: Annotated[
+        AudioVoiceGlitchPitchJump | AudioVoiceGlitchRoughPitch,
+        Field(discriminator='type'),
+    ]
 
 
 class AudioGlitchesVoiceResponse(BaseModel):
@@ -1326,10 +1421,11 @@ class AudioGlitchesVoiceRequest(BaseAudioInputRequest):
     types: Annotated[
         list[str],
         Field(
-            description='Glitch types to look for. Choose pitch_jump. Omit or send an empty list for every type.'
+            description='Glitch types to look for. Choose from pitch_jump and rough_pitch. Omit or send an empty list for every type.'
         ),
     ] = []
     pitch_jump: AudioVoiceGlitchPitchJumpSettings | None = None
+    rough_pitch: AudioVoiceGlitchRoughPitchSettings | None = None
     async_job: Annotated[
         bool,
         Field(
