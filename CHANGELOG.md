@@ -5,6 +5,13 @@ From v1.0.0 onward the REST API is stable — breaking changes will be major
 bumps and called out explicitly; minor bumps are additive, patch bumps are
 docs / build / fixes only.
 
+## v4.0.1. 2027-01-02
+
+`POST /v1/audio/sing` and the `sing` MCP tool take word times straight from a transcriber. A transcriber often puts the first word of a cut line slightly before the cut, at a negative time, and the request was refused with a 422.
+
+- A `start_sec` before 0 is now read as 0. A negative start also no longer reads pitch from the end of the recording. The first word is sung exactly as if it started at 0.
+- An `end_sec` of 0 or less is a 422, since the word would end before the recording starts.
+
 ## v4.0.0. 2027-01-02
 
 Breaking: `POST /v1/midi/compose`, `/v1/midi/generate` and `/v1/midi/drum` take their output options in the JSON body, like every other route. They no longer read the query string, accept multipart forms or return the file itself.

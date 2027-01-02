@@ -180,6 +180,16 @@ def test_length_and_word_times_follow_the_tempo(client: httpx.Client, speech) ->
     assert max(abs(s) for s in tail) == 0.0
 
 
+def test_a_start_before_zero_sings_like_a_start_at_zero(client: httpx.Client, speech) -> None:
+    """Transcribers put the first word of a cut line before the cut; that must not
+    read pitch from the end of the recording or shift the song."""
+    path, words = speech
+    _, at_zero, _ = _sing(client, (path, [{**words[0], "start_sec": 0.0}, *words[1:]]))
+    _, before_zero, _ = _sing(client, (path, [{**words[0], "start_sec": -0.5}, *words[1:]]))
+
+    assert before_zero == at_zero
+
+
 def test_a_word_past_the_end_of_the_recording_is_refused(client: httpx.Client, speech) -> None:
     path, words = speech
     late = [*words, {**words[-1], "start_sec": 9.0, "end_sec": 9.5}]

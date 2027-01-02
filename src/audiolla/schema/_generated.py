@@ -1703,14 +1703,14 @@ class AudioSingWord(BaseModel):
     start_sec: Annotated[
         float,
         Field(
-            description='Where the word starts in the recording, in seconds.', ge=0.0
+            description='Where the word starts in the recording, in seconds. A start before 0 is read as 0, so word times from a transcriber that place the first word of a cut line before the cut can be sent unchanged.'
         ),
     ]
     end_sec: Annotated[
         float,
         Field(
-            description='Where the word ends in the recording, in seconds. Must be after start_sec.',
-            ge=0.0,
+            description='Where the word ends in the recording, in seconds. Must be after start_sec and after 0; an end past the recording is read as its length.',
+            gt=0.0,
         ),
     ]
     notes: Annotated[

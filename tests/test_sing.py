@@ -218,6 +218,7 @@ async def test_route_passes_the_sound_settings(app_client):
             "word 0 ends at 0.5 s, not after its start at 0.6 s",
         ),
         ({"bpm": 10}, 422, None),
+        ({"words": [{**_WORDS[0], "start_sec": -0.5, "end_sec": 0}]}, 422, None),
         ({"words": []}, 422, None),
         ({"words": [{**_WORDS[0], "notes": [{"pitch": 67, "beats": 0}]}]}, 422, None),
         ({"words": [{**_WORDS[0], "notes": [{"pitch": 120, "beats": 1}]}]}, 422, None),
@@ -234,6 +235,17 @@ async def test_route_rejects_bad_requests_before_singing(app_client, change, sta
     if detail is not None:
         assert response.json() == {"detail": detail}
     singer.assert_not_called()
+
+
+async def test_route_takes_a_first_word_that_starts_before_zero(app_client):
+    client, singer, _, _ = app_client
+    words = [{**_WORDS[0], "start_sec": -0.52}, _WORDS[1]]
+    async with client:
+        response = await client.post(_ENDPOINT, json=_body(words=words))
+
+    assert response.status_code == 200, response.text
+    _, _, tune, _ = singer.call_args.args
+    assert tune.words[0].start_sec == -0.52
 
 
 async def test_route_turns_a_singing_failure_into_400(app_client):

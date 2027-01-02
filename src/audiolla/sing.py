@@ -211,8 +211,10 @@ def sing_audio(
     raw: bytes, filename: str, tune: Tune, output_format: str = "wav"
 ) -> tuple[bytes, dict[str, Any]]:
     """Sing a recording on its tune. Returns the encoded audio and the result fields
-    (duration_sec and words). Raises SingError for word times past the end of the
-    recording or a recording with no voice in it."""
+    (duration_sec and words). Word times are clipped to the recording: a start before
+    0 becomes 0 (transcribers often start the first word of a cut line before the cut),
+    an end past the recording becomes its length. Raises SingError for word times past
+    the end of the recording or a recording with no voice in it."""
     import numpy as np
     import soundfile as sf
 
@@ -226,7 +228,8 @@ def sing_audio(
                 f"at {recording_sec:.3f} s"
             )
     words = tuple(
-        Word(w.text, w.start_sec, min(w.end_sec, recording_sec), w.notes) for w in tune.words
+        Word(w.text, max(0.0, w.start_sec), min(w.end_sec, recording_sec), w.notes)
+        for w in tune.words
     )
     tune = replace(tune, words=words)
 

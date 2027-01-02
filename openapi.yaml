@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: audiolla
-  version: "4.0.0"
+  version: "4.0.1"
   description: |
     Self-hosted audio-production REST + MCP API. Stem separation,
     restoration, mastering, MIR analysis, DSP transforms, loudness,
@@ -1058,13 +1058,12 @@ components:
           type: string
           default: ""
         start_sec:
-          description: "Where the word starts in the recording, in seconds."
+          description: "Where the word starts in the recording, in seconds. A start before 0 is read as 0, so word times from a transcriber that place the first word of a cut line before the cut can be sent unchanged."
           type: number
-          minimum: 0
         end_sec:
-          description: "Where the word ends in the recording, in seconds. Must be after start_sec."
+          description: "Where the word ends in the recording, in seconds. Must be after start_sec and after 0; an end past the recording is read as its length."
           type: number
-          minimum: 0
+          exclusiveMinimum: 0
         notes:
           description: "The notes the word is sung on, in order; one per syllable, or several for a melisma."
           type: array

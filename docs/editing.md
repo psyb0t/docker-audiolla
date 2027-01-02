@@ -156,7 +156,7 @@ The `words` in the response say where each word sits in the sung file, for lip s
 | `hard_tune` | false | Jump to each note at once with no vibrato, the hard auto-tune sound. |
 | `pitch_floor_hz`, `pitch_ceiling_hz` | 70, 330 | The range the voice's pitch is tracked in. Raise the ceiling for a high voice. |
 
-It works on one voice with nothing behind it; music or noise in the take confuses the pitch tracking. One request sings at most 600 seconds. It is a plain DSP step with no model and no engine to enable.
+It works on one voice with nothing behind it; music or noise in the take confuses the pitch tracking. One request sings at most 600 seconds. Word times can come straight from a transcriber: a start before 0 is read as 0, and an end past the recording as its length. It is a plain DSP step with no model and no engine to enable.
 
 API reference: [Sing a spoken recording on a tune](/reference/sing/).
 
