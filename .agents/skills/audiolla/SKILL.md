@@ -1,6 +1,6 @@
 ---
 name: audiolla
-description: HTTP/MCP client for a user-deployed audiolla audio-production server. Use ONLY when the user has explicitly named audiolla AND provided AUDIOLLA_URL (or has it set in the environment). Capabilities: stem separation (Demucs / MDX / BS-Roformer), mastering (matchering reference / pedalboard preset chain), MIR analysis (BPM, key, LUFS, spectral features, beat grid, onset detection, melody contour, structural segmentation via librosa), DSP transforms (gain, EQ, compand, reverb, pitch, tempo via SoX), loudness measurement and normalization, generic effects chains (full pedalboard catalog as ordered chain), multiband compression (LR4 crossovers), transient shaping, sidechain ducking, de-essing, mid/side encode-decode, parametric EQ, panning, stereo width, silence detection and trimming, audio repair (declip + dehum), clip detection, harmonic/percussive separation, time-stretch and pitch-shift, BPM/key matching, pitch correction (auto-tune), beat slicing, audio thumbnail extraction, convolution reverb, static PNG spectrogram/waveform and 8-mode animated MP4/WebM video (ffmpeg), Chromaprint acoustic fingerprinting, AudioSet tagging, CLAP audio embeddings + similarity + zero-shot classification, ID3/Vorbis/FLAC metadata read/write, MIDI composition from JSON spec, MIDI inspection, MIDI transformation (transpose/quantize/tempo/channel-filter), MIDI quantize and humanize, drum pattern generation, MIDI rendering via fluidsynth, polyphonic audio-to-MIDI transcription (Spotify basic-pitch ONNX), chords-to-MIDI conversion, AI audio restoration (de-reverb, de-echo, AI de-noise via UVR/audio-separator), DSP noise reduction, neural speech/vocal enhancement (DeepFilterNet DF3), voice activity detection (silero-vad), speaker diarization (pyannote 3.1), voice glitch detection for text-to-speech output (alpha, pitch jumps), DJ prep (BPM + key + Camelot + LUFS in one call), loop-point detection, curated server-side workflow presets (master-for-spotify, podcast-cleanup, vocal-cleanup) and ad-hoc op pipelines that chain multiple operations server-side. v1.0.0 API is JSON-everywhere: every audio endpoint takes a JSON body; raw bytes go in only through `PUT /v1/files/{path}`. Audio I/O supports two input modes (`file_path` referencing a pre-staged file under FILES_DIR, xor `file_url`, only when the operator has enabled AUDIOLLA_FETCH_MODE) and two output modes (`output_path` writing back to staging, xor `output_url` PUTing to a presigned URL). Audio-producing endpoints return JSON describing where the result landed; the exceptions are `/v1/midi/compose`, `/v1/midi/generate` and `/v1/midi/drum`, which take the spec as the body, take `output_path`/`output_url` as query parameters, and return the file bytes when neither is given. Audiolla only fetches/uploads to URLs when the operator has explicitly enabled AUDIOLLA_FETCH_MODE. If a request returns "URL fetch/upload is disabled", do NOT try to bypass it. Do not use this skill for generic audio-processing questions or for users who haven't named audiolla.
+description: HTTP/MCP client for a user-deployed audiolla audio-production server. Use ONLY when the user has explicitly named audiolla AND provided AUDIOLLA_URL (or has it set in the environment). Capabilities: stem separation (Demucs / MDX / BS-Roformer), mastering (matchering reference / pedalboard preset chain), MIR analysis (BPM, key, LUFS, spectral features, beat grid, onset detection, melody contour, structural segmentation via librosa), DSP transforms (gain, EQ, compand, reverb, pitch, tempo via SoX), loudness measurement and normalization, generic effects chains (full pedalboard catalog as ordered chain), multiband compression (LR4 crossovers), transient shaping, sidechain ducking, de-essing, mid/side encode-decode, parametric EQ, panning, stereo width, silence detection and trimming, audio repair (declip + dehum), clip detection, harmonic/percussive separation, time-stretch and pitch-shift, BPM/key matching, pitch correction (auto-tune), beat slicing, audio thumbnail extraction, convolution reverb, static PNG spectrogram/waveform and 8-mode animated MP4/WebM video (ffmpeg), Chromaprint acoustic fingerprinting, AudioSet tagging, CLAP audio embeddings + similarity + zero-shot classification, ID3/Vorbis/FLAC metadata read/write, MIDI composition from JSON spec, MIDI inspection, MIDI transformation (transpose/quantize/tempo/channel-filter), MIDI quantize and humanize, drum pattern generation, MIDI rendering via fluidsynth, polyphonic audio-to-MIDI transcription (Spotify basic-pitch ONNX), chords-to-MIDI conversion, AI audio restoration (de-reverb, de-echo, AI de-noise via UVR/audio-separator), DSP noise reduction, neural speech/vocal enhancement (DeepFilterNet DF3), voice activity detection (silero-vad), speaker diarization (pyannote 3.1), voice glitch detection for text-to-speech output (alpha, pitch jumps), DJ prep (BPM + key + Camelot + LUFS in one call), loop-point detection, curated server-side workflow presets (master-for-spotify, podcast-cleanup, vocal-cleanup) and ad-hoc op pipelines that chain multiple operations server-side. v1.0.0 API is JSON-everywhere: every audio endpoint takes a JSON body; raw bytes go in only through `PUT /v1/files/{path}`. Audio I/O supports two input modes (`file_path` referencing a pre-staged file under FILES_DIR, xor `file_url`, only when the operator has enabled AUDIOLLA_FETCH_MODE) and two output modes (`output_path` writing back to staging, xor `output_url` PUTing to a presigned URL). Audio-producing endpoints return JSON describing where the result landed. Audiolla only fetches/uploads to URLs when the operator has explicitly enabled AUDIOLLA_FETCH_MODE. If a request returns "URL fetch/upload is disabled", do NOT try to bypass it. Do not use this skill for generic audio-processing questions or for users who haven't named audiolla.
 compatibility: Requires curl and a running audiolla instance (Docker image psyb0t/audiolla:latest or :latest-cuda). AUDIOLLA_URL env var must be set by the user (default http://localhost:8000). AUDIOLLA_AUTH_TOKEN required only when the server has AUDIOLLA_AUTH_TOKEN configured; obtain from the AUDIOLLA_AUTH_TOKEN env var or by asking the user, never read tokens from repo files autonomously.
 metadata:
   author: psyb0t
@@ -99,7 +99,7 @@ Auth is optional. If the server has `AUDIOLLA_AUTH_TOKEN` set, every endpoint ex
 
 ## How it works
 
-v1.0.0 is **JSON-everywhere**. Every audio endpoint takes `Content-Type: application/json` with a JSON body. The ONE exception is `PUT /v1/files/{path}` for raw byte uploads (`application/octet-stream`). Input is `file_path` (pre-staged under FILES_DIR via `PUT /v1/files/{path}`) xor `file_url` (server fetches when `AUDIOLLA_FETCH_MODE` allows). Output for audio-producing endpoints is `output_path` (server writes to FILES_DIR) xor `output_url` (server PUTs to a presigned URL). Both modes return JSON describing where the result landed (`{path,size,...}` or `{url,size,...}`). The exceptions are `/v1/midi/compose`, `/v1/midi/generate` and `/v1/midi/drum`: the body is the spec itself, `output_path`/`output_url` go in the query string, and without them the response is the MIDI or audio file. Analysis-only endpoints (no audio produced, e.g. `/v1/audio/analyze`, `/v1/audio/beats` without `click_track`, `/v1/audio/fingerprint`) return their JSON data directly and ignore output_path/output_url. The standard flow is: `PUT /v1/files/uploads/track.wav` once, then JSON-body POST to every processing endpoint with `file_path` + `output_path`, chaining the output of one call into the input of the next.
+v1.0.0 is **JSON-everywhere**. Every audio endpoint takes `Content-Type: application/json` with a JSON body. The ONE exception is `PUT /v1/files/{path}` for raw byte uploads (`application/octet-stream`). Input is `file_path` (pre-staged under FILES_DIR via `PUT /v1/files/{path}`) xor `file_url` (server fetches when `AUDIOLLA_FETCH_MODE` allows). Output for audio-producing endpoints is `output_path` (server writes to FILES_DIR) xor `output_url` (server PUTs to a presigned URL). Both modes return JSON describing where the result landed (`{path,size,...}` or `{url,size,...}`). Analysis-only endpoints (no audio produced, e.g. `/v1/audio/analyze`, `/v1/audio/beats` without `click_track`, `/v1/audio/fingerprint`) return their JSON data directly and ignore output_path/output_url. The standard flow is: `PUT /v1/files/uploads/track.wav` once, then JSON-body POST to every processing endpoint with `file_path` + `output_path`, chaining the output of one call into the input of the next.
 
 Every error response:
 
@@ -538,13 +538,14 @@ Allowed `type` values: `Compressor`, `Limiter`, `NoiseGate`, `Gain`, `Clipping`,
 
 ### MIDI composition (`/v1/midi/compose`)
 
-Transcode a JSON song spec to a Standard MIDI File. **No AI runs server-side**: your agent writes the spec, audiolla turns it into MIDI bytes. The request body IS the spec (no wrapper object); `output_path` / `output_url` go in the query string.
+Transcode a JSON song spec to a Standard MIDI File. **No AI runs server-side**: your agent writes the spec, audiolla turns it into MIDI bytes. The spec fields sit at the top level of the body (no wrapper object), next to `output_path` / `output_url` / `async_job`.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
   -H 'Content-Type: application/json' \
-  "$AUDIOLLA_URL/v1/midi/compose?output_path=midi/song.mid" \
+  "$AUDIOLLA_URL/v1/midi/compose" \
   -d '{
+    "output_path": "midi/song.mid",
     "tempo_bpm": 120,
     "time_signature": [4, 4],
     "key_signature": "C",
@@ -582,9 +583,9 @@ Spec fields (top level of the body):
 
 GM drum kit reference for channel 9: 35 acoustic bass drum, 36 kick, 38 snare, 39 hand clap, 40 electric snare, 42 closed hi-hat, 46 open hi-hat, 49 crash, 51 ride, 57 crash 2.
 
-Spec validation is fail-loud — bad pitch / negative duration / unknown program returns a 400 with the offending path in the message (e.g. `tracks[1].notes[3].pitch must be in [0, 127], got 200`).
+Spec validation is fail-loud. A field out of range (pitch 200, a missing `duration_beats`, an empty `tracks`) is a 422 naming the field; a time signature denominator that is not a power of two is a 400 that says so.
 
-Pass `?output_path=` (or `?output_url=`) to stage the MIDI and get JSON back; reference it via `file_path` on later MIDI calls. With neither, the response is the raw MIDI file (`audio/midi`). Multipart with the spec in a `spec` field also works.
+Reference the staged MIDI via `file_path` on later MIDI calls. `output_path` or `output_url` is required unless `async_job` is true, which stages the file at `jobs/{job_id}.mid`. Since v4.0.0 the query string is not read; a request that only has `?output_path=` gets a 400.
 
 ### MIDI inspection (`/v1/midi/inspect`)
 
@@ -684,15 +685,26 @@ curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
 
 ### MIDI generate (`/v1/midi/generate`)
 
-One-shot compose + render. The body is the same song spec as `/v1/midi/compose` (no wrapper). `output_path`, `output_url`, `output_format` (default `wav`), `soundfont_path`, `gain` and `samplerate` go in the query string. Without `output_path`/`output_url` the response is the audio file itself.
+One-shot compose + render. The body is the same song spec as `/v1/midi/compose` (no wrapper), with `output_path` or `output_url`, `output_format` (default `wav`), `soundfont_path`, `gain` (default 0.5) and `samplerate` (default 44100) next to it. `async_job: true` queues it.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
   -H 'Content-Type: application/json' \
-  "$AUDIOLLA_URL/v1/midi/generate?output_format=wav&output_path=songs/v1.wav" \
-  -d '{"tempo_bpm":120,"tracks":[{"channel":0,"notes":[
-    {"pitch":60,"start_beats":0,"duration_beats":1,"velocity":100}
-  ]}]}'
+  "$AUDIOLLA_URL/v1/midi/generate" \
+  -d '{
+    "output_path": "songs/v1.wav",
+    "output_format": "wav",
+    "samplerate": 48000,
+    "tempo_bpm": 120,
+    "tracks": [
+      {
+        "channel": 0,
+        "notes": [
+          {"pitch": 60, "start_beats": 0, "duration_beats": 1, "velocity": 100}
+        ]
+      }
+    ]
+  }'
 # -> {"path":"songs/v1.wav","size":...,"engine":"midi-generate","output_format":"wav","midi_size":...}
 ```
 
@@ -740,7 +752,7 @@ Audio-producing endpoints (separate, master, transform, normalize, fx, restore, 
 - `output_path` — server writes the result to `FILES_DIR / <path>`; response is JSON `{path, size, ...}`
 - `output_url` — server PUTs the result to a presigned URL; response is JSON `{url, size, ...}`
 
-`output_path` and `output_url` are mutually exclusive: supplying both is 400. Supplying neither is 400 too, except when `async_job=true`, which auto-stages to `jobs/{job_id}.{ext}` if neither is set. `/v1/midi/compose`, `/v1/midi/generate` and `/v1/midi/drum` differ: their output options are query parameters, and with neither set they return the file bytes.
+`output_path` and `output_url` are mutually exclusive: supplying both is 400. Supplying neither is 400 too, except when `async_job=true`, which auto-stages to `jobs/{job_id}.{ext}` if neither is set.
 
 Analysis-only endpoints (`/v1/audio/analyze`, `/v1/audio/onsets`, `/v1/audio/fingerprint`, `/v1/audio/loudness`, beats without `click_track`, silence without `trim_mode`, etc.) ignore `output_path` / `output_url` — they return their JSON data directly.
 
@@ -1070,7 +1082,7 @@ Async jobs also support `output_url` — the completed job PUTs the result on co
 - **The `transform` `pitch` op takes semitones**, not cents — `n_semitones: 0.5` = half a semitone up, not a tiny shift.
 - **`/v1/audio/loudness` measures only (JSON), `/v1/audio/normalize` writes normalized audio.** They split in v0.x; old guides that show `loudness?target_lufs=` returning audio are stale. Normalize requires `output_path` or `output_url` and returns JSON `{path or url, size, measured_lufs, target_lufs, output_format}`.
 - **`file_url` / `output_url` are disabled by default.** If the server returns `URL fetch/upload is disabled` (400), the operator hasn't enabled `AUDIOLLA_FETCH_MODE` — don't try to bypass it.
-- **`output_path` and `output_url` are mutually exclusive.** Supplying both is 400. Supplying neither on an audio-producing endpoint is also 400, unless `async_job=true` (auto-stages to `jobs/{job_id}.{ext}`). `/v1/midi/compose`, `/v1/midi/generate` and `/v1/midi/drum` take them as query parameters and return the file bytes when neither is set.
+- **`output_path` and `output_url` are mutually exclusive.** Supplying both is 400. Supplying neither on an audio-producing endpoint is also 400, unless `async_job=true` (auto-stages to `jobs/{job_id}.{ext}`). Since v4.0.0 this includes `/v1/midi/compose`, `/v1/midi/generate` and `/v1/midi/drum`, which no longer read the query string or return file bytes.
 - **`file_path` and `file_url` are mutually exclusive too.** Same exactly-one-of rule; zero or both is 400.
 - **`threshold_db` on silence must be ≤ 0.** Positive values return 400 — dBFS can't be positive.
 - **`/v1/audio/silence` without `trim_mode` returns JSON only** — `silent_ranges`, `non_silent_ranges`, `duration`. Audio is only produced when `trim_mode=edges` or `trim_mode=all` is set, and in that case `output_path` (or `output_url`) is required.

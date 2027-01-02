@@ -35,7 +35,7 @@ _COMPOSE_SPEC = {
 
 def _stage_midi(client: httpx.Client) -> str:
     dest = f"midi/hum-in-{secrets.token_hex(4)}.mid"
-    r = client.post("/v1/midi/compose", params={"output_path": dest}, json=_COMPOSE_SPEC)
+    r = client.post("/v1/midi/compose", json={**_COMPOSE_SPEC, "output_path": dest})
     assert r.status_code == 200, r.text
     return dest
 

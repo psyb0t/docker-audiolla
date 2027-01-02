@@ -21,8 +21,8 @@ def test_drum_basic_pattern(client: httpx.Client) -> None:
     dest = f"drum/basic-{secrets.token_hex(4)}.mid"
     r = client.post(
         "/v1/midi/drum",
-        params={"output_path": dest},
         json={
+            "output_path": dest,
             "tempo_bpm": 120,
             "steps": 16,
             "bars": 2,
@@ -48,8 +48,8 @@ def test_drum_output_path(client: httpx.Client) -> None:
     dest = f"drum_test/beat-{secrets.token_hex(4)}.mid"
     r = client.post(
         "/v1/midi/drum",
-        params={"output_path": dest},
         json={
+            "output_path": dest,
             "tempo_bpm": 90,
             "steps": 8,
             "pattern": {
@@ -71,8 +71,8 @@ def test_drum_swing(client: httpx.Client) -> None:
     dest = f"drum/swing-{secrets.token_hex(4)}.mid"
     r = client.post(
         "/v1/midi/drum",
-        params={"output_path": dest},
         json={
+            "output_path": dest,
             "tempo_bpm": 95,
             "swing": 0.3,
             "steps": 8,
@@ -85,11 +85,14 @@ def test_drum_swing(client: httpx.Client) -> None:
     assert r.status_code == 200, r.text
 
 
-def test_drum_missing_pattern_400(client: httpx.Client) -> None:
-    """Body missing the required `pattern` field → 400 or 422."""
+def test_drum_missing_pattern_422(client: httpx.Client) -> None:
+    """Body missing the required `pattern` field → 422."""
     r = client.post(
         "/v1/midi/drum",
-        params={"output_path": f"drum/bad-{secrets.token_hex(4)}.mid"},
-        json={"tempo_bpm": 120, "steps": 16},
+        json={
+            "output_path": f"drum/bad-{secrets.token_hex(4)}.mid",
+            "tempo_bpm": 120,
+            "steps": 16,
+        },
     )
-    assert r.status_code in (400, 422), r.text
+    assert r.status_code == 422, r.text

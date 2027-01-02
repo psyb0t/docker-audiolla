@@ -34,11 +34,11 @@ For audio-producing jobs, `async_job: true` makes the output target optional. Wi
 
 ## Which endpoints queue jobs
 
-Background jobs are available for separation, restoration, generation, presets and pipelines, among other audio-producing operations. `POST /v1/audio/tag` also accepts `async_job: true`; poll its job for the inline JSON tag result. Tagging jobs use polling.
+Background jobs are available for separation, restoration, generation, MIDI compose, generate and drum, presets and pipelines, among other audio-producing operations. `POST /v1/audio/tag` also accepts `async_job: true`; poll its job for the inline JSON tag result. Tagging jobs use polling.
 
 These accept `async_job` in their schema but ignore it and run inline: `/v1/midi/render`, `/v1/midi/transform`, `/v1/midi/quantize`, `/v1/midi/humanize` and `/v1/audio/chords-to-midi`. If you send `async_job: true` to them without an output target, the response is the raw MIDI or audio bytes, not a job.
 
-These have no `async_job` field at all and always answer inline: the JSON-only analysis endpoints (`/v1/audio/analyze`, `loudness`, `loudness/curve`, `onsets`, `segments`, `fingerprint`, `chords`, `vad`, `diarize/{engine}`, `embed`, `info`, `similar`, `classify`, `clip-detect`, `dj-prep`, `loop-point`, `stereo-field`), `/v1/midi/inspect`, `/v1/midi/compose`, `/v1/midi/drum`, `/v1/midi/generate` and `/v1/batch`. MCP tools have no async option either; see [MCP server](mcp.md).
+These have no `async_job` field at all and always answer inline: the JSON-only analysis endpoints (`/v1/audio/analyze`, `loudness`, `loudness/curve`, `onsets`, `segments`, `fingerprint`, `chords`, `vad`, `diarize/{engine}`, `embed`, `info`, `similar`, `classify`, `clip-detect`, `dj-prep`, `loop-point`, `stereo-field`), `/v1/midi/inspect` and `/v1/batch`. MCP tools have no async option either; see [MCP server](mcp.md).
 
 ## Poll, list and cancel
 

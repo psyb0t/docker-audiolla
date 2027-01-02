@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: audiolla
-  version: "3.4.0"
+  version: "4.0.0"
   description: |
     Self-hosted audio-production REST + MCP API. Stem separation,
     restoration, mastering, MIR analysis, DSP transforms, loudness,
@@ -531,6 +531,164 @@ components:
               description: "Sample rate of rendered audio in hertz."
               type: integer
               default: 44100
+
+    MidiScoreNote:
+      type: object
+      required: [pitch, duration_beats]
+      properties:
+        pitch:
+          description: "MIDI note number. 60 is middle C."
+          type: integer
+          minimum: 0
+          maximum: 127
+        start_beats:
+          description: "When the note starts, in beats from the beginning of the song."
+          type: number
+          minimum: 0
+          default: 0
+        duration_beats:
+          description: "How long the note lasts, in beats."
+          type: number
+          minimum: 0.015625
+        velocity:
+          description: "How hard the note is struck."
+          type: integer
+          minimum: 1
+          maximum: 127
+          default: 100
+
+    MidiScoreTrack:
+      type: object
+      required: [notes]
+      properties:
+        name:
+          description: "Track name written into the file."
+          type: string
+          nullable: true
+        program:
+          description: "General MIDI instrument number. 0 is acoustic grand piano."
+          type: integer
+          minimum: 0
+          maximum: 127
+          default: 0
+        channel:
+          description: "MIDI channel. Channel 9 plays General MIDI drums."
+          type: integer
+          minimum: 0
+          maximum: 15
+          default: 0
+        volume:
+          description: "Track volume."
+          type: integer
+          minimum: 0
+          maximum: 127
+          default: 100
+        pan:
+          description: "Stereo position. 0 is left, 64 is centre, 127 is right."
+          type: integer
+          minimum: 0
+          maximum: 127
+          default: 64
+        notes:
+          description: "The notes of the track, in any order."
+          type: array
+          items: { $ref: "#/components/schemas/MidiScoreNote" }
+
+    MidiScore:
+      type: object
+      required: [tracks]
+      properties:
+        tempo_bpm:
+          description: "Tempo in beats per minute."
+          type: number
+          minimum: 1
+          maximum: 999
+          default: 120
+        time_signature:
+          description: "Beats per bar and the note value of one beat, such as [3, 4] or [6, 8]. The second number is 1, 2, 4, 8, 16 or 32."
+          type: array
+          items: { type: integer }
+          minItems: 2
+          maxItems: 2
+          default: [4, 4]
+        key_signature:
+          description: "Key written into the file, such as C, Am, F# or Bbm."
+          type: string
+          pattern: "^[A-G][#b]?m?$"
+          nullable: true
+        ticks_per_beat:
+          description: "Time resolution of the file."
+          type: integer
+          minimum: 24
+          maximum: 1920
+          default: 480
+        tracks:
+          description: "One entry per instrument."
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/MidiScoreTrack" }
+
+    MidiComposeRequest:
+      allOf:
+        - $ref: "#/components/schemas/MidiScore"
+        - $ref: "#/components/schemas/BaseAudioOutputRequest"
+
+    MidiGenerateRequest:
+      allOf:
+        - $ref: "#/components/schemas/MidiScore"
+        - $ref: "#/components/schemas/BaseAudioOutputRequest"
+        - type: object
+          properties:
+            soundfont_path:
+              description: "Relative path of a staged SoundFont. Omit to use the bundled SoundFont."
+              type: string
+              nullable: true
+            gain:
+              description: "FluidSynth output gain."
+              type: number
+              default: 0.5
+            samplerate:
+              description: "Sample rate of rendered audio in hertz."
+              type: integer
+              default: 44100
+
+    MidiDrumRequest:
+      allOf:
+        - $ref: "#/components/schemas/BaseAudioOutputRequest"
+        - type: object
+          required: [pattern]
+          properties:
+            tempo_bpm:
+              description: "Tempo in beats per minute."
+              type: number
+              minimum: 1
+              maximum: 999
+              default: 120
+            steps:
+              description: "Steps per four-beat bar."
+              type: integer
+              minimum: 1
+              maximum: 64
+              default: 16
+            bars:
+              description: "How many times the pattern repeats."
+              type: integer
+              minimum: 1
+              maximum: 64
+              default: 1
+            swing:
+              description: "How far every second step is pushed late, from 0 (straight) to 0.5."
+              type: number
+              minimum: 0
+              maximum: 0.5
+              default: 0
+            pattern:
+              description: "One step list per drum, by name (kick, snare, hihat, hihat_open, ride, crash, clap, rim, cowbell, tom_high, tom_mid, tom_low, tambourine, shaker, wood_block) or by General MIDI note number. In each list, 0 is a rest, 1 is a hit at velocity 100, and 2 to 127 is a hit at that velocity."
+              type: object
+              minProperties: 1
+              additionalProperties:
+                type: array
+                items: { type: integer, minimum: 0, maximum: 127 }
 
     AudioBeatsRequest:
       allOf:
@@ -5174,22 +5332,14 @@ paths:
       tags: ["MIDI"]
       summary: "Compose a MIDI file"
       operationId: midiCompose
-      description: "Send a JSON score with tracks and notes. The response is MIDI bytes by default, or a file descriptor when you provide an output destination in the query string."
-      parameters:
-        - in: query
-          name: output_path
-          schema: { type: string }
-          required: false
-        - in: query
-          name: output_url
-          schema: { type: string, format: uri }
-          required: false
+      description: "Send a score with tracks and notes, and where to write the MIDI file. `output_format` does not apply; the result is always a MIDI file."
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: true }
-            example: &simple_midi_score
+            schema: { $ref: "#/components/schemas/MidiComposeRequest" }
+            example:
+              output_path: midi/song.mid
               tempo_bpm: 120
               tracks:
                 - name: Piano
@@ -5200,17 +5350,22 @@ paths:
                     - { pitch: 67, start_beats: 2, duration_beats: 1 }
       responses:
         "200":
-          description: MIDI bytes or staged-output JSON.
+          description: Staged-output or uploaded-output JSON.
           content:
-            audio/midi:
-              schema: { $ref: "#/components/schemas/AudioBlob" }
             application/json:
               schema:
                 oneOf:
                   - $ref: "#/components/schemas/StagedOutputResponse"
                   - $ref: "#/components/schemas/UrlOutputResponse"
+        "202":
+          description: Async job accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobAcceptedResponse" }
         "400": { $ref: "#/components/responses/400" }
         "401": { $ref: "#/components/responses/401" }
+        "404": { $ref: "#/components/responses/404" }
+        "422": { $ref: "#/components/responses/422" }
         "500": { $ref: "#/components/responses/500" }
 
   /v1/midi/drum:
@@ -5218,22 +5373,14 @@ paths:
       tags: ["MIDI"]
       summary: "Build a MIDI drum pattern"
       operationId: midiDrum
-      description: "Send named percussion voices and step sequences as JSON. The response is MIDI bytes by default, or a file descriptor when you supply an output destination in the query string."
-      parameters:
-        - in: query
-          name: output_path
-          schema: { type: string }
-          required: false
-        - in: query
-          name: output_url
-          schema: { type: string, format: uri }
-          required: false
+      description: "Send named drums with their step lists, and where to write the MIDI file. `output_format` does not apply; the result is always a MIDI file."
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: true }
+            schema: { $ref: "#/components/schemas/MidiDrumRequest" }
             example:
+              output_path: midi/beat.mid
               tempo_bpm: 120
               steps: 4
               bars: 1
@@ -5243,17 +5390,22 @@ paths:
                 hihat: [1, 1, 1, 1]
       responses:
         "200":
-          description: MIDI bytes or staged-output JSON.
+          description: Staged-output or uploaded-output JSON.
           content:
-            audio/midi:
-              schema: { $ref: "#/components/schemas/AudioBlob" }
             application/json:
               schema:
                 oneOf:
                   - $ref: "#/components/schemas/StagedOutputResponse"
                   - $ref: "#/components/schemas/UrlOutputResponse"
+        "202":
+          description: Async job accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobAcceptedResponse" }
         "400": { $ref: "#/components/responses/400" }
         "401": { $ref: "#/components/responses/401" }
+        "404": { $ref: "#/components/responses/404" }
+        "422": { $ref: "#/components/responses/422" }
         "500": { $ref: "#/components/responses/500" }
 
   /v1/midi/generate:
@@ -5261,50 +5413,41 @@ paths:
       tags: ["MIDI"]
       summary: "Compose and render audio"
       operationId: midiGenerate
-      description: "Send the same score as MIDI compose, then render it through FluidSynth in one request. Set the audio format and destination in the query string."
-      parameters:
-        - in: query
-          name: output_format
-          schema: { $ref: "#/components/schemas/OutputFormat" }
-          required: false
-        - in: query
-          name: soundfont_path
-          schema: { type: string }
-          required: false
-        - in: query
-          name: gain
-          schema: { type: number, default: 0.5 }
-          required: false
-        - in: query
-          name: samplerate
-          schema: { type: integer, default: 44100 }
-          required: false
-        - in: query
-          name: output_path
-          schema: { type: string }
-          required: false
-        - in: query
-          name: output_url
-          schema: { type: string, format: uri }
-          required: false
+      description: "Send the same score as MIDI compose with the render settings, and get audio rendered through FluidSynth in one request."
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: true }
-            example: *simple_midi_score
+            schema: { $ref: "#/components/schemas/MidiGenerateRequest" }
+            example:
+              output_path: audio/song.wav
+              gain: 0.5
+              samplerate: 48000
+              tempo_bpm: 120
+              tracks:
+                - name: Piano
+                  program: 0
+                  notes:
+                    - { pitch: 60, start_beats: 0, duration_beats: 1 }
+                    - { pitch: 64, start_beats: 1, duration_beats: 1 }
+                    - { pitch: 67, start_beats: 2, duration_beats: 1 }
       responses:
         "200":
-          description: Audio bytes or staged-output JSON.
+          description: Staged-output or uploaded-output JSON.
           content:
-            audio/wav:
-              schema: { $ref: "#/components/schemas/AudioBlob" }
             application/json:
               schema:
                 oneOf:
                   - $ref: "#/components/schemas/StagedOutputResponse"
                   - $ref: "#/components/schemas/UrlOutputResponse"
+        "202":
+          description: Async job accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobAcceptedResponse" }
         "400": { $ref: "#/components/responses/400" }
         "401": { $ref: "#/components/responses/401" }
+        "404": { $ref: "#/components/responses/404" }
         "415": { $ref: "#/components/responses/415" }
+        "422": { $ref: "#/components/responses/422" }
         "500": { $ref: "#/components/responses/500" }

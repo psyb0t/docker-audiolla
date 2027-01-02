@@ -51,11 +51,7 @@ SPEC = {
 
 def _stage_composed_midi(client: httpx.Client, dest: str) -> None:
     """Compose the demo SPEC and write the result into ``dest`` under /v1/files."""
-    r = client.post(
-        "/v1/midi/compose",
-        params={"output_path": dest},
-        json=SPEC,
-    )
+    r = client.post("/v1/midi/compose", json={**SPEC, "output_path": dest})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["path"] == dest
@@ -67,11 +63,7 @@ def _stage_composed_midi(client: httpx.Client, dest: str) -> None:
 def test_midi_compose_output_path(client: httpx.Client) -> None:
     """compose with output_path stages a real MThd file under /v1/files."""
     dest = f"midi/song-{secrets.token_hex(4)}.mid"
-    r = client.post(
-        "/v1/midi/compose",
-        params={"output_path": dest},
-        json=SPEC,
-    )
+    r = client.post("/v1/midi/compose", json={**SPEC, "output_path": dest})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["path"] == dest
@@ -82,12 +74,12 @@ def test_midi_compose_output_path(client: httpx.Client) -> None:
     assert_midi(fetched.content, min_bytes=50)
 
 
-def test_midi_compose_bad_pitch_400(client: httpx.Client) -> None:
-    """Out-of-range pitch (200) → 400 with detail mentioning pitch."""
+def test_midi_compose_bad_pitch_422(client: httpx.Client) -> None:
+    """Out-of-range pitch (200) → 422 naming the pitch field."""
     r = client.post(
         "/v1/midi/compose",
-        params={"output_path": "midi/bad.mid"},
         json={
+            "output_path": "midi/bad.mid",
             "tempo_bpm": 120,
             "tracks": [{
                 "program": 0,
@@ -98,8 +90,15 @@ def test_midi_compose_bad_pitch_400(client: httpx.Client) -> None:
             }],
         },
     )
-    assert r.status_code == 400, r.text
+    assert r.status_code == 422, r.text
     assert "pitch" in r.text.lower()
+
+
+def test_midi_compose_ignores_output_in_the_query_string(client: httpx.Client) -> None:
+    """The output goes in the body; a query-string output_path alone is a 400."""
+    r = client.post("/v1/midi/compose", params={"output_path": "midi/old.mid"}, json=SPEC)
+    assert r.status_code == 400, r.text
+    assert "output_path" in r.text
 
 
 # ── render ────────────────────────────────────────────────────────────────
@@ -178,8 +177,7 @@ def test_midi_generate_output_path(client: httpx.Client) -> None:
     dest = f"midi/generated-{secrets.token_hex(4)}.wav"
     r = client.post(
         "/v1/midi/generate",
-        params={"output_format": "wav", "output_path": dest},
-        json=SPEC,
+        json={**SPEC, "output_format": "wav", "output_path": dest, "samplerate": 48000},
     )
     assert r.status_code == 200, r.text
     body = r.json()

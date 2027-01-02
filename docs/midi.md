@@ -6,7 +6,7 @@ nav_order: 12
 
 # MIDI
 
-Turn a recording into notes, compose from a JSON score, edit a MIDI file or render it through a SoundFont. Compose, generate and drum take the score or pattern as the body and place output options in the query string. With no destination, they return the file bytes directly.
+Turn a recording into notes, compose from a JSON score, edit a MIDI file or render it through a SoundFont. Compose, generate and drum take the score or pattern and the output options in one JSON body, like every other route: `output_path` or `output_url`, or `async_job: true` to run it in the background.
 
 ## Audio-to-MIDI transcription
 
@@ -35,6 +35,27 @@ Send a score with note positions in beats. Channel 9 uses General MIDI percussio
 | `notes[].start_beats` | `0.0` | 0 or more |
 | `notes[].duration_beats` | required | at least 1/64 of a beat |
 | `notes[].velocity` | `100` | 1 to 127 |
+
+```bash
+curl -s -X POST "$AUDIOLLA_URL/v1/midi/compose" \
+  -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "output_path": "midi/song.mid",
+    "tempo_bpm": 96,
+    "tracks": [
+      {
+        "name": "Lead",
+        "program": 0,
+        "notes": [
+          {"pitch": 60, "start_beats": 0, "duration_beats": 1},
+          {"pitch": 64, "start_beats": 1, "duration_beats": 1},
+          {"pitch": 67, "start_beats": 2, "duration_beats": 2}
+        ]
+      }
+    ]
+  }'
+```
 
 API reference: [Compose a MIDI file](/reference/midi-compose/).
 
@@ -70,7 +91,7 @@ API reference: [Render MIDI](/reference/midi-render/).
 
 ## Generate music from a spec
 
-Compose and render the same score in one call when you only need the audio result.
+Compose and render the same score in one call when you only need the audio result. Put the render settings in the body next to the score: `output_format`, `soundfont_path`, `gain` (default 0.5) and `samplerate` (default 44100).
 
 API reference: [Compose and render](/reference/midi-generate/).
 

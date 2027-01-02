@@ -460,6 +460,132 @@ class MidiRenderRequest(BaseAudioInputRequest, BaseAudioOutputRequest):
     ] = 44100
 
 
+class MidiScoreNote(BaseModel):
+    pitch: Annotated[
+        int, Field(description='MIDI note number. 60 is middle C.', ge=0, le=127)
+    ]
+    start_beats: Annotated[
+        float,
+        Field(
+            description='When the note starts, in beats from the beginning of the song.',
+            ge=0.0,
+        ),
+    ] = 0
+    duration_beats: Annotated[
+        float, Field(description='How long the note lasts, in beats.', ge=0.015625)
+    ]
+    velocity: Annotated[
+        int, Field(description='How hard the note is struck.', ge=1, le=127)
+    ] = 100
+
+
+class MidiScoreTrack(BaseModel):
+    name: Annotated[
+        str | None, Field(description='Track name written into the file.')
+    ] = None
+    program: Annotated[
+        int,
+        Field(
+            description='General MIDI instrument number. 0 is acoustic grand piano.',
+            ge=0,
+            le=127,
+        ),
+    ] = 0
+    channel: Annotated[
+        int,
+        Field(
+            description='MIDI channel. Channel 9 plays General MIDI drums.', ge=0, le=15
+        ),
+    ] = 0
+    volume: Annotated[int, Field(description='Track volume.', ge=0, le=127)] = 100
+    pan: Annotated[
+        int,
+        Field(
+            description='Stereo position. 0 is left, 64 is centre, 127 is right.',
+            ge=0,
+            le=127,
+        ),
+    ] = 64
+    notes: Annotated[
+        list[MidiScoreNote], Field(description='The notes of the track, in any order.')
+    ]
+
+
+class MidiScore(BaseModel):
+    tempo_bpm: Annotated[
+        float, Field(description='Tempo in beats per minute.', ge=1.0, le=999.0)
+    ] = 120
+    time_signature: Annotated[
+        list[int],
+        Field(
+            description='Beats per bar and the note value of one beat, such as [3, 4] or [6, 8]. The second number is 1, 2, 4, 8, 16 or 32.',
+            max_length=2,
+            min_length=2,
+        ),
+    ] = [4, 4]
+    key_signature: Annotated[
+        str | None,
+        Field(
+            description='Key written into the file, such as C, Am, F# or Bbm.',
+            pattern='^[A-G][#b]?m?$',
+        ),
+    ] = None
+    ticks_per_beat: Annotated[
+        int, Field(description='Time resolution of the file.', ge=24, le=1920)
+    ] = 480
+    tracks: Annotated[
+        list[MidiScoreTrack],
+        Field(description='One entry per instrument.', min_length=1),
+    ]
+
+
+class MidiComposeRequest(MidiScore, BaseAudioOutputRequest):
+    pass
+
+
+class MidiGenerateRequest(MidiScore, BaseAudioOutputRequest):
+    soundfont_path: Annotated[
+        str | None,
+        Field(
+            description='Relative path of a staged SoundFont. Omit to use the bundled SoundFont.'
+        ),
+    ] = None
+    gain: Annotated[float, Field(description='FluidSynth output gain.')] = 0.5
+    samplerate: Annotated[
+        int, Field(description='Sample rate of rendered audio in hertz.')
+    ] = 44100
+
+
+class PatternItem(RootModel[int]):
+    root: Annotated[int, Field(ge=0, le=127)]
+
+
+class MidiDrumRequest(BaseAudioOutputRequest):
+    tempo_bpm: Annotated[
+        float, Field(description='Tempo in beats per minute.', ge=1.0, le=999.0)
+    ] = 120
+    steps: Annotated[
+        int, Field(description='Steps per four-beat bar.', ge=1, le=64)
+    ] = 16
+    bars: Annotated[
+        int, Field(description='How many times the pattern repeats.', ge=1, le=64)
+    ] = 1
+    swing: Annotated[
+        float,
+        Field(
+            description='How far every second step is pushed late, from 0 (straight) to 0.5.',
+            ge=0.0,
+            le=0.5,
+        ),
+    ] = 0
+    pattern: Annotated[
+        dict[str, list[PatternItem]],
+        Field(
+            description='One step list per drum, by name (kick, snare, hihat, hihat_open, ride, crash, clap, rim, cowbell, tom_high, tom_mid, tom_low, tambourine, shaker, wood_block) or by General MIDI note number. In each list, 0 is a rest, 1 is a hit at velocity 100, and 2 to 127 is a hit at that velocity.'
+        ),
+    ]
+
+
 class AudioBeatsRequest(BaseAudioInputRequest, BaseAudioOutputRequest):
     click_track: Annotated[
         bool, Field(description='Render an audible click on the estimated beat grid.')

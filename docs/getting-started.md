@@ -104,8 +104,7 @@ Output, for endpoints that produce audio, MIDI, images or ZIP archives, exactly 
 
 A synchronous call with neither, or any call with both, gets a 400. With `"async_job": true` both are optional: the result goes to `jobs/<job_id>.<ext>` in the staging area. [Async jobs](jobs.md) covers that path.
 
-Endpoints that only measure (`/v1/audio/analyze`, `/v1/audio/loudness`, `/v1/audio/info`, `/v1/audio/chords` and the rest of the [analysis](analysis.md) page) return their JSON directly. Two MIDI endpoints, `/v1/midi/compose` and `/v1/midi/generate`, take the song spec as the body and the output options as query parameters; the [MIDI](midi.md) page explains them.
-
+Endpoints that only measure (`/v1/audio/analyze`, `/v1/audio/loudness`, `/v1/audio/info`, `/v1/audio/chords` and the rest of the [analysis](analysis.md) page) return their JSON directly.
 Audio results default to `wav`. Set `"output_format"` to `mp3`, `flac`, `opus`, `aac` or `pcm` on endpoints that accept it; an unsupported value gets a 415.
 
 Errors are JSON: `{"detail": "..."}` with a 4xx or 5xx status. The [API reference](api.md) lists every field of every endpoint.

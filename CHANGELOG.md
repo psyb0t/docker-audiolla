@@ -5,6 +5,53 @@ From v1.0.0 onward the REST API is stable — breaking changes will be major
 bumps and called out explicitly; minor bumps are additive, patch bumps are
 docs / build / fixes only.
 
+## v4.0.0. 2027-01-02
+
+Breaking: `POST /v1/midi/compose`, `/v1/midi/generate` and `/v1/midi/drum` take their output options in the JSON body, like every other route. They no longer read the query string, accept multipart forms or return the file itself.
+
+To migrate, move the query parameters into the body next to the score or pattern. The score fields stay at the top level, as before.
+
+Before, with the output options in the query string:
+
+```bash
+curl -X POST "$AUDIOLLA_URL/v1/midi/generate?output_path=songs/a.wav&samplerate=48000" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "tempo_bpm": 120,
+    "tracks": [
+      {
+        "notes": [
+          {"pitch": 60, "duration_beats": 1}
+        ]
+      }
+    ]
+  }'
+```
+
+After, with them in the body:
+
+```bash
+curl -X POST "$AUDIOLLA_URL/v1/midi/generate" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "output_path": "songs/a.wav",
+    "samplerate": 48000,
+    "tempo_bpm": 120,
+    "tracks": [
+      {
+        "notes": [
+          {"pitch": 60, "duration_beats": 1}
+        ]
+      }
+    ]
+  }'
+```
+
+- `output_path` or `output_url` is required, as on other routes. A request that still sends `?output_path=` gets a 400 that names the missing field.
+- Set `async_job: true` to run any of the three in the background. Without a destination the file is staged at `jobs/<job_id>.mid`, or at `jobs/<job_id>.<format>` for generate.
+- The API reference now lists every score and pattern field with its range. An out-of-range field, such as a pitch of 200 or an empty `tracks`, is a 422 that names the field; before, the same request got a 400.
+- The MCP tools `midi_compose`, `midi_generate` and `drum_pattern` are unchanged.
+
 ## v3.4.0. 2027-01-02
 
 Sing a spoken recording on a tune with `POST /v1/audio/sing` and the `sing` MCP tool. Send the words of the recording with their times and the notes each is sung on; the server moves every word onto its notes and stretches it to their length, in the voice that spoke it. On synthetic speech every sung note landed within 6 hundredths of a semitone of its target.

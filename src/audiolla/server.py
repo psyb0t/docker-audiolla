@@ -54,7 +54,7 @@ from importlib.util import find_spec
 from typing import Any
 from urllib.parse import unquote
 
-from fastapi import Body, FastAPI, Form, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from . import __version__, config
@@ -215,10 +215,14 @@ from .schema import (
     AudioVisualizeImageSpectrogramRequest,
     AudioVisualizeImageWaveformRequest,
     AudioVisualizeVideoRequest,
+    MidiComposeRequest,
+    MidiDrumRequest,
+    MidiGenerateRequest,
     MidiHumanizeRequest,
     MidiInspectRequest,
     MidiQuantizeRequest,
     MidiRenderRequest,
+    MidiScore,
     MidiTransformRequest,
     NormalizeRequest,
     PipelineRunRequest,
@@ -1760,54 +1764,19 @@ async def fx(req: AudioFxRequest) -> Response:
 # ── /v1/midi/compose — JSON spec → MIDI bytes ───────────────────────────────
 
 
-@app.post("/v1/midi/compose")
-async def midi_compose(
-    request: Request,
-    output_path: str | None = Form(default=None),
-    output_url: str | None = Form(default=None),
-) -> Response:
-    """JSON-to-MIDI transcoder.
+_DRUM_SPEC_FIELDS = {"tempo_bpm", "steps", "bars", "swing", "pattern"}
 
-    Body is application/json with the song spec (see midi_compose engine
-    docstring). The two output mode form fields are accepted as query
-    params too — Form() reads multipart; we also accept the JSON body
-    when Content-Type is application/json. To pass output_path/url with
-    a JSON body, set them as query parameters: ?output_path=...
-    """
-    # Accept either JSON body (recommended) or multipart form with a
-    # `spec` field. JSON body is the natural shape for LLM agents.
-    content_type = request.headers.get("content-type", "")
-    if content_type.startswith("application/json"):
-        try:
-            spec = await request.json()
-        except (ValueError, json.JSONDecodeError) as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=f"invalid JSON body: {exc}",
-            ) from exc
-        # Query params override Form defaults when the body is JSON.
-        output_path = request.query_params.get("output_path") or output_path
-        output_url = request.query_params.get("output_url") or output_url
-    else:
-        form = await request.form()
-        spec_raw = form.get("spec")
-        if not spec_raw:
-            raise HTTPException(
-                status_code=400,
-                detail="POST application/json with the spec body, "
-                "or multipart with a `spec` field carrying JSON.",
-            )
-        try:
-            spec = json.loads(str(spec_raw))
-        except (ValueError, json.JSONDecodeError) as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=f"invalid `spec` JSON: {exc}",
-            ) from exc
-        form_path = form.get("output_path") or output_path or None
-        form_url = form.get("output_url") or output_url or None
-        output_path = (str(form_path) or None) if form_path is not None else None
-        output_url = (str(form_url) or None) if form_url is not None else None
+
+def _score_spec(req: MidiScore) -> dict[str, Any]:
+    """The score fields of a compose or generate request, as the engine reads them."""
+    return req.model_dump(include=set(MidiScore.model_fields), exclude_none=True)
+
+
+@app.post("/v1/midi/compose")
+async def midi_compose(req: MidiComposeRequest) -> Response:
+    """Write the score in the request body as a MIDI file."""
+    validate_output_xor(req.output_path, req.output_url, async_job=req.async_job)
+    spec = _score_spec(req)
 
     engine_slug = "midi-compose"
     eng = ENGINES.get(engine_slug)
@@ -1822,21 +1791,24 @@ async def midi_compose(
             detail="midi-compose engine missing compose()",
         )
 
-    try:
-        midi_bytes = await eng.compose(spec)
-    except AudioConversionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result: dict[str, Any] = {"engine": engine_slug}
 
-    return await write_output(
-        midi_bytes,
+    async def _produce() -> bytes:
+        midi_bytes = await eng.compose(spec)
+        result["size"] = len(midi_bytes)
+        return midi_bytes
+
+    return await _run_with_optional_job(
+        _produce,
         media_type="audio/midi",
         filename="composed.mid",
-        output_path=output_path,
-        output_url=output_url,
-        extra_json={
-            "engine": engine_slug,
-            "size": len(midi_bytes),
-        },
+        job_ext="mid",
+        endpoint="/v1/midi/compose",
+        output_path=req.output_path,
+        output_url=url_to_str(req.output_url),
+        extra_json=result,
+        async_job=req.async_job,
+        webhook_url=url_to_str(req.webhook_url),
     )
 
 
@@ -1908,74 +1880,12 @@ async def midi_render(req: MidiRenderRequest) -> Response:
 
 
 @app.post("/v1/midi/generate")
-async def midi_generate(
-    request: Request,
-    output_path: str | None = Form(default=None),
-    output_url: str | None = Form(default=None),
-    output_format: str = Form(default="wav"),
-    soundfont_path: str | None = Form(default=None),
-    gain: float = Form(default=0.5),
-    samplerate: int = Form(default=44100),
-) -> Response:
-    """Compose MIDI from a JSON spec, then immediately render it to audio.
-
-    Body shape is the same as ``/v1/midi/compose`` (the song spec). The
-    `output_format`, `soundfont_path`, `gain`, `samplerate`, `output_path`,
-    `output_url` knobs come from the query string when the body is JSON,
-    or from multipart Form fields when it isn't.
-    """
+async def midi_generate(req: MidiGenerateRequest) -> Response:
+    """Write the score in the request body as MIDI, then render it to audio."""
+    validate_output_xor(req.output_path, req.output_url, async_job=req.async_job)
+    output_format = format_value(req.output_format)
     _validate_output_format(output_format)
-
-    content_type = request.headers.get("content-type", "")
-    if content_type.startswith("application/json"):
-        try:
-            spec = await request.json()
-        except (ValueError, json.JSONDecodeError) as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=f"invalid JSON body: {exc}",
-            ) from exc
-        # Query-param overrides for the side knobs.
-        q = request.query_params
-        if q.get("output_format"):
-            output_format = q["output_format"]
-            _validate_output_format(output_format)
-        if q.get("soundfont_path"):
-            soundfont_path = q["soundfont_path"]
-        if q.get("gain"):
-            try:
-                gain = float(q["gain"])
-            except ValueError:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"gain must be a number: {q['gain']!r}",
-                )
-        if q.get("samplerate"):
-            try:
-                samplerate = int(q["samplerate"])
-            except ValueError:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"samplerate must be an int: {q['samplerate']!r}",
-                )
-        output_path = q.get("output_path") or output_path
-        output_url = q.get("output_url") or output_url
-    else:
-        form = await request.form()
-        spec_raw = form.get("spec")
-        if not spec_raw:
-            raise HTTPException(
-                status_code=400,
-                detail="POST application/json with the spec body, "
-                "or multipart with a `spec` field carrying JSON.",
-            )
-        try:
-            spec = json.loads(str(spec_raw))
-        except (ValueError, json.JSONDecodeError) as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=f"invalid `spec` JSON: {exc}",
-            ) from exc
+    spec = _score_spec(req)
 
     compose_eng = ENGINES.get("midi-compose")
     render_eng = ENGINES.get("midi-render")
@@ -1985,30 +1895,31 @@ async def midi_generate(
             detail="midi-compose and midi-render must both be configured",
         )
 
-    try:
+    result: dict[str, Any] = {"engine": "midi-generate", "output_format": output_format}
+
+    async def _produce() -> bytes:
         midi_bytes = await compose_eng.compose(spec)
-        audio_bytes = await render_eng.render(
+        result["midi_size"] = len(midi_bytes)
+        return await render_eng.render(
             midi_bytes,
             "composed.mid",
-            soundfont_path=soundfont_path,
+            soundfont_path=req.soundfont_path,
             output_format=output_format,
-            gain=gain,
-            samplerate=samplerate,
+            gain=req.gain,
+            samplerate=req.samplerate,
         )
-    except AudioConversionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return await write_output(
-        audio_bytes,
+    return await _run_with_optional_job(
+        _produce,
         media_type=content_type_for(output_format),
         filename=f"generated.{output_format}",
-        output_path=output_path,
-        output_url=output_url,
-        extra_json={
-            "engine": "midi-generate",
-            "output_format": output_format,
-            "midi_size": len(midi_bytes),
-        },
+        job_ext=output_format,
+        endpoint="/v1/midi/generate",
+        output_path=req.output_path,
+        output_url=url_to_str(req.output_url),
+        extra_json=result,
+        async_job=req.async_job,
+        webhook_url=url_to_str(req.webhook_url),
     )
 
 
@@ -5013,53 +4924,33 @@ async def loop_point_endpoint(req: AudioLoopPointRequest) -> JSONResponse:
 
 
 @app.post("/v1/midi/drum")
-async def midi_drum(
-    request: Request,
-    output_path: str | None = Form(default=None),
-    output_url: str | None = Form(default=None),
-) -> Response:
-    """Generate a MIDI drum pattern from a step-sequencer spec.
-    Body: application/json or multipart with `spec` field.
-    spec.pattern keys: kick, snare, hihat, hihat_open, ride, crash, clap, rim, cowbell..."""
-    content_type = request.headers.get("content-type", "")
-    if content_type.startswith("application/json"):
-        try:
-            spec = await request.json()
-        except (ValueError, json.JSONDecodeError) as exc:
-            raise HTTPException(status_code=400, detail=f"invalid JSON body: {exc}") from exc
-        output_path = request.query_params.get("output_path") or output_path
-        output_url = request.query_params.get("output_url") or output_url
-    else:
-        form = await request.form()
-        spec_raw = form.get("spec")
-        if not spec_raw:
-            raise HTTPException(
-                status_code=400,
-                detail="POST application/json or multipart with a `spec` field.",
-            )
-        try:
-            spec = json.loads(str(spec_raw))
-        except (ValueError, json.JSONDecodeError) as exc:
-            raise HTTPException(status_code=400, detail=f"invalid `spec` JSON: {exc}") from exc
-        output_path = str(form.get("output_path") or "") or output_path or None
-        output_url = str(form.get("output_url") or "") or output_url or None
+async def midi_drum(req: MidiDrumRequest) -> Response:
+    """Write the step-sequencer drum pattern in the request body as a MIDI file."""
+    validate_output_xor(req.output_path, req.output_url, async_job=req.async_job)
+    spec = req.model_dump(include=_DRUM_SPEC_FIELDS)
 
     eng = next((e for e in ENGINES.values() if is_drum_pattern_engine(e)), None)
     if eng is None:
         raise HTTPException(status_code=404, detail="drum-pattern engine not configured")
 
-    try:
-        midi_bytes = await eng.drum_pattern(spec)
-    except AudioConversionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result: dict[str, Any] = {}
 
-    return await write_output(
-        midi_bytes,
+    async def _produce() -> bytes:
+        midi_bytes = await eng.drum_pattern(spec)
+        result["size"] = len(midi_bytes)
+        return midi_bytes
+
+    return await _run_with_optional_job(
+        _produce,
         media_type="audio/midi",
         filename="drum_pattern.mid",
-        output_path=output_path,
-        output_url=output_url,
-        extra_json={"size": len(midi_bytes)},
+        job_ext="mid",
+        endpoint="/v1/midi/drum",
+        output_path=req.output_path,
+        output_url=url_to_str(req.output_url),
+        extra_json=result,
+        async_job=req.async_job,
+        webhook_url=url_to_str(req.webhook_url),
     )
 
 
