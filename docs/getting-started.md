@@ -84,7 +84,7 @@ curl -X POST http://localhost:8000/v1/midi/render \
 curl -o rendered.wav http://localhost:8000/v1/files/out/rendered.wav
 ```
 
-`/v1/midi/render` uses the FluidR3_GM SoundFont shipped in both images.
+`/v1/midi/render` uses the MuseScore General SoundFont shipped in both images. Name another one from `GET /v1/soundfonts` in `soundfont`; see [SoundFonts](midi.md#soundfonts).
 
 ## Input and output
 

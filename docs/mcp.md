@@ -1,6 +1,6 @@
 ---
 title: "MCP server"
-description: "The audiolla MCP endpoint at /v1/mcp: transport, auth, client setup, the 84 tools, and how audio output works over MCP."
+description: "The audiolla MCP endpoint at /v1/mcp: transport, auth, client setup, the 85 tools, and how audio output works over MCP."
 nav_order: 18
 ---
 
@@ -63,7 +63,7 @@ Paths go through the same sanitizer as REST (`sanitize_path` and `resolve_under`
 
 ## Tools
 
-The server registers 84 tools. Names and arguments below come from the function signatures in `mcp_server.py`; the server logs the live count at startup (`mcp server initialised: N tools`).
+The server registers 85 tools. Names and arguments below come from the function signatures in `mcp_server.py`; the server logs the live count at startup (`mcp server initialised: N tools`).
 
 ### Discovery, workflows and jobs
 
@@ -171,8 +171,9 @@ See [workflows](workflows.md) and [jobs](jobs.md).
 | `midi_transform` | Transpose, quantize, tempo override, keep or drop channels. `output_url` only. |
 | `midi_quantize` | Snaps notes to `grid_beats`. `output_url` only. |
 | `midi_humanize` | Timing and velocity jitter (`timing_ms`, `velocity_pct`, `seed`). `output_url` only. |
-| `midi_render` | MIDI to audio through fluidsynth and a SoundFont. |
-| `midi_generate` | Compose and render in one call. |
+| `list_soundfonts` | The SoundFonts `midi_render` and `midi_generate` accept by name, whether each is installed, and the default. |
+| `midi_render` | MIDI to audio through SF2 fonts (fluidsynth) and SFZ libraries (sfizz): `soundfont`, `soundfont_path`, `channel_soundfonts`. |
+| `midi_generate` | Compose and render in one call, with the same SoundFont arguments. |
 | `drum_pattern` | Step-sequencer `pattern` to General MIDI drums (`tempo_bpm`, `steps`, `bars`, `swing`). `output_url` only. |
 | `chords_to_midi` | Detected chords to a MIDI progression. `output_url` only. |
 | `generate_music` | Text to audio with `engine` `stable-audio-open`, `musicgen-small`, `musicgen-medium`, `riffusion` or `audioldm2`; `prompt` is required. MusicGen needs `AUDIOLLA_ENABLE_NONCOMMERCIAL=1`. All five need the CUDA image. |

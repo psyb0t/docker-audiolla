@@ -12,9 +12,9 @@ audiolla is one Python process: a FastAPI app served by uvicorn on port 8000, wi
 
 | Component | Source | Job |
 | --- | --- | --- |
-| Entrypoint | [entrypoint.sh](https://github.com/psyb0t/docker-audiolla/blob/main/entrypoint.sh) | Mirrors the Hugging Face token variables, creates `/data` directories, validates `AUDIOLLA_ENABLED_ENGINES`, downloads Demucs checkpoints, starts `python3 -m audiolla`. |
+| Entrypoint | [entrypoint.sh](https://github.com/psyb0t/docker-audiolla/blob/main/entrypoint.sh) | Mirrors the Hugging Face token variables, creates `/data` directories, validates `AUDIOLLA_ENABLED_ENGINES`, downloads Demucs checkpoints and the SoundFonts in `AUDIOLLA_SOUNDFONTS_DOWNLOAD`, starts `python3 -m audiolla`. |
 | Configuration | [config.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/config.py) | Reads every `AUDIOLLA_*` variable at import and raises on a bad value; loads and filters the engine registry. |
-| HTTP app | [server.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/server.py) | All 96 REST routes, the middleware stack, the idle, job and file sweepers, `/v1/catalog`, and the MCP mount. |
+| HTTP app | [server.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/server.py) | All 97 REST routes, the middleware stack, the idle, job and file sweepers, `/v1/catalog`, and the MCP mount. |
 | API contract | [openapi.yaml](https://github.com/psyb0t/docker-audiolla/blob/main/openapi.yaml) and [schema/](https://github.com/psyb0t/docker-audiolla/tree/main/src/audiolla/schema) | The OpenAPI 3.1 spec. Request models are generated from it into `schema/_generated.py`; the server serves the spec itself at `/openapi.json`. |
 | Engines | [engines/](https://github.com/psyb0t/docker-audiolla/tree/main/src/audiolla/engines) | One class per executor, built from the registry by `build_engines()`. Each has lazy load, a lock and idle unload from `engines/base.py`. |
 | DSP functions | [audio.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/audio.py) | Stateless operations (trim, mix, fade, EQ, pan, de-ess, multiband compression and more) on ffmpeg, numpy and scipy. [glitches.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/glitches.py) finds voice glitches and [sing.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/sing.py) sings a spoken recording on given notes, in the same stateless way. |
@@ -23,7 +23,8 @@ audiolla is one Python process: a FastAPI app served by uvicorn on port 8000, wi
 | URL fetcher | [fetch.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/fetch.py) | Fetch policy, private-address checks, manual redirects, size cap. |
 | Jobs | [jobs.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/jobs.py) | In-memory job queue, status, cancellation and webhook delivery. |
 | Presets and pipelines | [presets.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/presets.py), [pipeline.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/pipeline.py), [presets/](https://github.com/psyb0t/docker-audiolla/tree/main/presets) | Named op chains loaded from YAML, and the op table that runs them in memory. |
-| MCP server | [mcp_server.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/mcp_server.py) | FastMCP server with 84 tools, mounted at `/v1/mcp`. |
+| SoundFonts | [soundfonts.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/soundfonts.py), [midi_channels.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/midi_channels.py), [soundfonts.json](https://github.com/psyb0t/docker-audiolla/blob/main/soundfonts.json) | The named SoundFont registry, startup downloads and staged SFZ checks; splitting a MIDI file by channel and program so each part plays in fluidsynth or sfizz. |
+| MCP server | [mcp_server.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/mcp_server.py) | FastMCP server with 85 tools, mounted at `/v1/mcp`. |
 | Auth | [auth.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/auth.py) | Optional bearer token as ASGI middleware. |
 | Logging | [logging.py](https://github.com/psyb0t/docker-audiolla/blob/main/src/audiolla/logging.py) | JSON lines on stderr with request correlation. |
 

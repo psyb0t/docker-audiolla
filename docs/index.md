@@ -9,7 +9,7 @@ seo:
 
 # audiolla
 
-audiolla is one Docker image that wraps a pile of open-source audio tools (Demucs, UVR, matchering, pedalboard, librosa, SoX, ffmpeg, basic-pitch, DeepFilterNet, silero-vad, pyannote, CLAP, AST, fluidsynth and five text-to-audio models) behind a single HTTP API on port 8000. You stage a file, POST a JSON body, and get audio, MIDI, images or JSON back; LLM agents get the same tools over MCP at `/v1/mcp`.
+audiolla is one Docker image that wraps a pile of open-source audio tools (Demucs, UVR, matchering, pedalboard, librosa, SoX, ffmpeg, basic-pitch, DeepFilterNet, silero-vad, pyannote, CLAP, AST, fluidsynth, sfizz and five text-to-audio models) behind a single HTTP API on port 8000. You stage a file, POST a JSON body, and get audio, MIDI, images or JSON back; LLM agents get the same tools over MCP at `/v1/mcp`.
 
 There is no account, no cloud and no per-minute bill. It runs on your machine, on a CPU or an NVIDIA GPU.
 

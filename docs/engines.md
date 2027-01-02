@@ -24,7 +24,7 @@ The registry file decides which engines exist: the CPU image reads [engines-cpu.
 | `sox-transform` | yes | SoX operation chain: gain, EQ, compand, reverb, pitch, tempo, rate, channels, trim, pad. |
 | `fx-chain` | yes | Any chain of the allowed pedalboard effects. Backs `/v1/audio/fx`. |
 | `midi-compose` | yes | Song spec to MIDI, MIDI inspect, transform, quantize, humanize and drum patterns. |
-| `midi-render` | yes | MIDI to audio through fluidsynth and a SoundFont. |
+| `midi-render` | yes | MIDI to audio through fluidsynth (SF2, SF3) and sfizz (SFZ) with the fonts in [soundfonts.json](midi.md#soundfonts). |
 | `silence-detect` | yes | Silent ranges via ffmpeg `silencedetect`, trimming, splitting on silence. |
 | `ffmpeg-render` | yes | Spectrogram and waveform PNGs, animated spectrum videos. |
 | `audio-fingerprint` | yes | Chromaprint fingerprint through `fpcalc`. |

@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: audiolla
-  version: "4.0.1"
+  version: "4.1.0"
   description: |
     Self-hosted audio-production REST + MCP API. Stem separation,
     restoration, mastering, MIR analysis, DSP transforms, loudness,
@@ -513,24 +513,69 @@ components:
                   type: { type: string }
                   params: { type: object, additionalProperties: true }
 
+    MidiRenderSettings:
+      type: object
+      properties:
+        soundfont:
+          description: "Name of a SoundFont from `GET /v1/soundfonts` that plays every channel `channel_soundfonts` does not assign. Omit both this and `soundfont_path` to use the server default. Cannot be combined with `soundfont_path`."
+          type: string
+          nullable: true
+        soundfont_path:
+          description: "Relative path of a staged `.sf2`, `.sf3` or `.sfz` file that plays every channel `channel_soundfonts` does not assign. The samples and `#include` files of a staged `.sfz` must be staged too, in the same staging area. Cannot be combined with `soundfont`."
+          type: string
+          nullable: true
+        channel_soundfonts:
+          description: "SoundFont names from `GET /v1/soundfonts` for single MIDI channels, keyed by channel number 0 to 15. Channel 9 plays drums. A channel with no entry uses `soundfont`, `soundfont_path` or the server default."
+          type: object
+          nullable: true
+          propertyNames:
+            pattern: "^([0-9]|1[0-5])$"
+          additionalProperties: { type: string }
+        gain:
+          description: "Output gain. FluidSynth applies it as its `-g` gain; sfizz output is scaled by `gain / 0.5`, so the default plays both at their natural level."
+          type: number
+          default: 0.5
+        samplerate:
+          description: "Sample rate of rendered audio in hertz."
+          type: integer
+          default: 44100
+
+    SoundFontInfo:
+      type: object
+      required: [name, type, source, installed]
+      properties:
+        name:
+          description: "The name requests use in `soundfont` and `channel_soundfonts`."
+          type: string
+        type:
+          description: "`sf2` is an SF2 or SF3 file played by FluidSynth; `sfz` is an SFZ library played by sfizz."
+          type: string
+          enum: [sf2, sfz]
+        title: { type: string, nullable: true }
+        license: { type: string, nullable: true }
+        homepage: { type: string, nullable: true }
+        source:
+          description: "`local` is a file in the image or mounted by the operator; `download` is fetched at startup when `AUDIOLLA_SOUNDFONTS_DOWNLOAD` names it."
+          type: string
+          enum: [local, download]
+        installed:
+          description: "Whether the font's files are present, so requests can use it."
+          type: boolean
+        programs:
+          description: "For an `sfz` library, the General MIDI programs it has an instrument for. Other programs fall back to the server default."
+          type: array
+          nullable: true
+          items: { type: integer }
+        drums:
+          description: "For an `sfz` library, whether it has a drum kit for channel 9."
+          type: boolean
+          nullable: true
+
     MidiRenderRequest:
       allOf:
         - $ref: "#/components/schemas/BaseAudioInputRequest"
         - $ref: "#/components/schemas/BaseAudioOutputRequest"
-        - type: object
-          properties:
-            soundfont_path:
-              description: "Relative path of a staged SoundFont. Omit to use the bundled SoundFont."
-              type: string
-              nullable: true
-            gain:
-              description: "FluidSynth output gain."
-              type: number
-              default: 0.5
-            samplerate:
-              description: "Sample rate of rendered audio in hertz."
-              type: integer
-              default: 44100
+        - $ref: "#/components/schemas/MidiRenderSettings"
 
     MidiScoreNote:
       type: object
@@ -637,20 +682,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/MidiScore"
         - $ref: "#/components/schemas/BaseAudioOutputRequest"
-        - type: object
-          properties:
-            soundfont_path:
-              description: "Relative path of a staged SoundFont. Omit to use the bundled SoundFont."
-              type: string
-              nullable: true
-            gain:
-              description: "FluidSynth output gain."
-              type: number
-              default: 0.5
-            samplerate:
-              description: "Sample rate of rendered audio in hertz."
-              type: integer
-              default: 44100
+        - $ref: "#/components/schemas/MidiRenderSettings"
 
     MidiDrumRequest:
       allOf:
@@ -2374,7 +2406,7 @@ paths:
         - "MIDI"
       summary: "Render MIDI to audio"
       operationId: midiRender
-      description: "Play a MIDI file through FluidSynth. The server uses its bundled General MIDI SoundFont unless you supply a staged SoundFont."
+      description: "Play a MIDI file through FluidSynth (SF2 and SF3 fonts) or sfizz (SFZ libraries). The server default SoundFont plays unless you name one from `GET /v1/soundfonts`, supply a staged one, or assign fonts to single channels."
       requestBody:
         required: true
         content:
@@ -2383,6 +2415,9 @@ paths:
             example:
               file_path: uploads/melody.mid
               output_path: out/rendered.wav
+              soundfont: musescore-general
+              channel_soundfonts:
+                "1": vsco2-ce
       responses:
         "200":
           description: Audio produced.
@@ -5053,6 +5088,30 @@ paths:
         "500": { $ref: "#/components/responses/500" }
 
   # ── Engines / Catalog / Lifecycle ────────────────────────────────────────
+  /v1/soundfonts:
+    get:
+      tags: ["MIDI"]
+      summary: "List SoundFonts"
+      operationId: listSoundFonts
+      description: "See the SoundFonts the MIDI render and generate routes can use by name, which of them are installed, and which one plays by default."
+      responses:
+        "200":
+          description: SoundFont registry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [default, soundfonts]
+                properties:
+                  default:
+                    description: "Name of the SoundFont a request without `soundfont` or `soundfont_path` uses, or null when none is configured."
+                    type: string
+                    nullable: true
+                  soundfonts:
+                    type: array
+                    items: { $ref: "#/components/schemas/SoundFontInfo" }
+        "401": { $ref: "#/components/responses/401" }
+
   /v1/engines:
     get:
       tags: ["Engines"]
@@ -5412,7 +5471,7 @@ paths:
       tags: ["MIDI"]
       summary: "Compose and render audio"
       operationId: midiGenerate
-      description: "Send the same score as MIDI compose with the render settings, and get audio rendered through FluidSynth in one request."
+      description: "Send the same score as MIDI compose with the render settings, and get audio rendered through FluidSynth or sfizz in one request. Set `channel_soundfonts` to play each track's channel with its own SoundFont."
       requestBody:
         required: true
         content:

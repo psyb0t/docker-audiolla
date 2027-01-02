@@ -15,6 +15,29 @@
 #     scripts/compile_heavy_deps.sh.
 
 ARG TORCHBASE_IMAGE=psyb0t/torchbase:py3.12-torch2.5.1-v0.1.1-cpu@sha256:805f9ea0ad6a815b144e5d110cc762bd4e976e5ba1f6682ea347a485db0d7b37
+
+# -----------------------------------------------------------------------------
+# sfizz_render plays SFZ instruments for /v1/midi/render. The base OS has no
+# sfizz package, so it is built from the pinned release tarball (BSD-2-Clause,
+# with its bundled libraries) on the same base as the runtime. Only the binary
+# and the license files reach the final image.
+FROM ${TORCHBASE_IMAGE} AS sfizz
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake \
+    && rm -rf /var/lib/apt/lists/*
+ADD --checksum=sha256:a9339eac7620d7f0f6b44bdfe860680fab73e66efad4b5f15b21198dd9436822 \
+    https://github.com/sfztools/sfizz/releases/download/1.2.3/sfizz-1.2.3.tar.gz /tmp/sfizz.tar.gz
+RUN mkdir /tmp/sfizz && tar -xzf /tmp/sfizz.tar.gz -C /tmp/sfizz --strip-components=1 \
+    && cmake -S /tmp/sfizz -B /tmp/sfizz/build -DCMAKE_BUILD_TYPE=Release \
+        -DSFIZZ_JACK=OFF -DSFIZZ_SHARED=OFF -DSFIZZ_RENDER=ON \
+        -DSFIZZ_GIT_SUBMODULE_CHECK=OFF -DENABLE_LTO=OFF \
+    && cmake --build /tmp/sfizz/build --target sfizz_render -j"$(nproc)" \
+    && install -D -m 755 -s /tmp/sfizz/build/library/bin/sfizz_render /out/bin/sfizz_render \
+    && cd /tmp/sfizz \
+    && find . -path ./build -prune -o -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' \) -print \
+        | while read -r f; do install -D -m 644 "$f" "/out/licenses/$f"; done
+
+# -----------------------------------------------------------------------------
 FROM ${TORCHBASE_IMAGE} AS dependencies
 
 USER root
@@ -84,11 +107,23 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     AUDIOLLA_DEVICE=cpu \
     AUDIOLLA_ENGINES_FILE=/app/engines.json \
     AUDIOLLA_DATA_DIR=/data \
-    AUDIOLLA_SOUNDFONT=/usr/share/sounds/sf2/FluidR3_GM.sf2 \
     HF_HOME=/data/hf \
     HF_HUB_OFFLINE=0
 
-RUN mkdir -p /data && chown 1000:1000 /data
+# The license directory exists before ADD, which would otherwise create it
+# with the file's 644 mode and no search permission.
+RUN mkdir -p /data /usr/share/doc/musescore-general && chown 1000:1000 /data
+
+# SFZ player, and MuseScore General (MIT), the default SoundFont. FluidR3_GM
+# comes from the fluid-soundfont-gm package above. soundfonts.json names them.
+COPY --from=sfizz /out/bin/sfizz_render /usr/local/bin/sfizz_render
+COPY --from=sfizz /out/licenses /usr/share/doc/sfizz
+ADD --chmod=644 --checksum=sha256:ee51d2c4b1525e70f19a45909c4fd7a2e26d91d115fa89dbf5a6bc413d8b9bf3 \
+    https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf2 \
+    /usr/share/sounds/sf2/MuseScore_General.sf2
+ADD --chmod=644 --checksum=sha256:5ad8d737e13c7f01f5b9674872a82a92b4ba253603e8ed14b9db12293550b4b9 \
+    https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General_License.md \
+    /usr/share/doc/musescore-general/MuseScore_General_License.md
 
 WORKDIR /app
 
@@ -96,6 +131,7 @@ COPY --chown=1000:1000 src ./src
 COPY --chown=1000:1000 pyproject.toml ./
 RUN uv pip install --python /opt/torch-venv/bin/python --no-deps --no-build-isolation .
 COPY --chown=1000:1000 engines-cpu.json /app/engines.json
+COPY --chown=1000:1000 soundfonts.json /app/soundfonts.json
 COPY --chown=1000:1000 openapi.yaml /app/openapi.yaml
 COPY --chown=1000:1000 presets /app/presets
 COPY --chown=1000:1000 entrypoint.sh /usr/local/bin/audiolla-entrypoint

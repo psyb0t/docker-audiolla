@@ -178,6 +178,47 @@ def test_sweeper_interval_rejects_invalid(monkeypatch, fake_registry, raw):
         _reload_config(monkeypatch, fake_registry, AUDIOLLA_SWEEPER_INTERVAL=raw)
 
 
+def test_soundfont_settings_defaults(monkeypatch, fake_registry):
+    for var in (
+        "AUDIOLLA_SOUNDFONTS_FILE", "AUDIOLLA_DEFAULT_SOUNDFONT",
+        "AUDIOLLA_SOUNDFONTS_DOWNLOAD", "AUDIOLLA_SOUNDFONT",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    cfg = _reload_config(monkeypatch, fake_registry, AUDIOLLA_DATA_DIR="/srv/data")
+    assert cfg.SOUNDFONTS_FILE == Path("/app/soundfonts.json").resolve()
+    assert cfg.SOUNDFONTS_FILE_EXPLICIT is False
+    assert cfg.DEFAULT_SOUNDFONT == ""
+    assert cfg.SOUNDFONTS_DOWNLOAD == []
+    assert cfg.SOUNDFONTS_DIR == Path("/srv/data/soundfonts")
+    assert cfg.SOUNDFONT_PATH == ""
+
+
+def test_soundfont_settings_accept_values(monkeypatch, fake_registry, tmp_path):
+    registry = tmp_path / "fonts.json"
+    registry.write_text('{"soundfonts": {}}')
+    cfg = _reload_config(
+        monkeypatch, fake_registry,
+        AUDIOLLA_SOUNDFONTS_FILE=str(registry),
+        AUDIOLLA_DEFAULT_SOUNDFONT=" piano ",
+        AUDIOLLA_SOUNDFONTS_DOWNLOAD=" vsco2-ce, ,salamander-piano ",
+        AUDIOLLA_SOUNDFONT="/fonts/old.sf2",
+    )
+    assert cfg.SOUNDFONTS_FILE == registry.resolve()
+    assert cfg.SOUNDFONTS_FILE_EXPLICIT is True
+    assert cfg.DEFAULT_SOUNDFONT == "piano"
+    assert cfg.SOUNDFONTS_DOWNLOAD == ["vsco2-ce", "salamander-piano"]
+    assert cfg.SOUNDFONT_PATH == "/fonts/old.sf2"
+
+
+def test_soundfonts_file_set_to_a_missing_path_stops_startup(
+    monkeypatch, fake_registry, tmp_path
+):
+    with pytest.raises(ValueError, match="AUDIOLLA_SOUNDFONTS_FILE=.* is not a file"):
+        _reload_config(
+            monkeypatch, fake_registry, AUDIOLLA_SOUNDFONTS_FILE=str(tmp_path / "absent.json")
+        )
+
+
 @pytest.mark.parametrize("value", ["0", "-1"])
 def test_job_max_concurrent_rejects_nonpositive_limits(monkeypatch, fake_registry, value):
     with pytest.raises(ValueError, match="AUDIOLLA_JOB_MAX_CONCURRENT must be at least 1"):

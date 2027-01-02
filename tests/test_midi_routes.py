@@ -116,10 +116,82 @@ async def test_generate_renders_the_score_with_the_body_settings(app_client):
     assert filename == "composed.mid"
     assert render.render.call_args.kwargs == {
         "soundfont_path": "fonts/piano.sf2",
+        "soundfont": None,
+        "channel_soundfonts": {},
         "output_format": "mp3",
         "gain": 0.8,
         "samplerate": 48000,
     }
+    assert result["soundfont"] is None
+
+
+async def test_generate_passes_named_and_per_channel_soundfonts(app_client):
+    client, render, _, _ = app_client
+    body = {
+        **_SCORE,
+        "output_path": "audio/song.wav",
+        "soundfont": "fluidr3-gm",
+        "channel_soundfonts": {"0": "vsco2-ce", "9": "musescore-general"},
+    }
+    async with client:
+        response = await client.post("/v1/midi/generate", json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["soundfont"] == "fluidr3-gm"
+    kwargs = render.render.call_args.kwargs
+    assert kwargs["soundfont"] == "fluidr3-gm"
+    assert kwargs["channel_soundfonts"] == {0: "vsco2-ce", 9: "musescore-general"}
+
+
+async def test_generate_reports_the_default_soundfont(app_client):
+    client, _, _, _ = app_client
+    async with client:
+        response = await client.post(
+            "/v1/midi/generate", json={**_SCORE, "output_path": "audio/song.wav"}
+        )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["soundfont"] == "musescore-general"
+
+
+@pytest.mark.parametrize("key", ["16", "-1", "drums", ""])
+async def test_generate_rejects_a_bad_channel_key(app_client, key):
+    client, render, _, _ = app_client
+    body = {**_SCORE, "output_path": "a.wav", "channel_soundfonts": {key: "vsco2-ce"}}
+    async with client:
+        response = await client.post("/v1/midi/generate", json=body)
+
+    assert response.status_code == 400
+    assert "channel_soundfonts" in response.json()["detail"]
+    render.render.assert_not_called()
+
+
+async def test_soundfonts_lists_the_registry(app_client):
+    client, _, _, _ = app_client
+    async with client:
+        response = await client.get("/v1/soundfonts")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["default"] == "musescore-general"
+    fonts = {f["name"]: f for f in body["soundfonts"]}
+    assert {"musescore-general", "fluidr3-gm", "generaluser-gs", "vsco2-ce", "sonatina",
+            "salamander-piano"} <= set(fonts)
+    assert fonts["vsco2-ce"]["type"] == "sfz"
+    assert fonts["vsco2-ce"]["source"] == "download"
+    assert fonts["vsco2-ce"]["drums"] is True
+    assert 40 in fonts["vsco2-ce"]["programs"]
+    assert fonts["musescore-general"]["programs"] is None
+    assert fonts["salamander-piano"]["programs"] == list(range(8))
+
+
+async def test_catalog_lists_the_soundfonts_route(app_client):
+    client, _, _, _ = app_client
+    async with client:
+        response = await client.get("/v1/catalog")
+
+    paths = [e["path"] for c in response.json()["categories"] for e in c["endpoints"]]
+    assert "/v1/soundfonts" in paths
 
 
 async def test_drum_writes_the_pattern_from_the_body(app_client):

@@ -447,17 +447,92 @@ class AudioFxRequest(BaseAudioInputRequest, BaseAudioOutputRequest):
     ]
 
 
-class MidiRenderRequest(BaseAudioInputRequest, BaseAudioOutputRequest):
+class MidiRenderSettings(BaseModel):
+    soundfont: Annotated[
+        str | None,
+        Field(
+            description='Name of a SoundFont from `GET /v1/soundfonts` that plays every channel `channel_soundfonts` does not assign. Omit both this and `soundfont_path` to use the server default. Cannot be combined with `soundfont_path`.'
+        ),
+    ] = None
     soundfont_path: Annotated[
         str | None,
         Field(
-            description='Relative path of a staged SoundFont. Omit to use the bundled SoundFont.'
+            description='Relative path of a staged `.sf2`, `.sf3` or `.sfz` file that plays every channel `channel_soundfonts` does not assign. The samples and `#include` files of a staged `.sfz` must be staged too, in the same staging area. Cannot be combined with `soundfont`.'
         ),
     ] = None
-    gain: Annotated[float, Field(description='FluidSynth output gain.')] = 0.5
+    channel_soundfonts: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='SoundFont names from `GET /v1/soundfonts` for single MIDI channels, keyed by channel number 0 to 15. Channel 9 plays drums. A channel with no entry uses `soundfont`, `soundfont_path` or the server default.'
+        ),
+    ] = None
+    gain: Annotated[
+        float,
+        Field(
+            description='Output gain. FluidSynth applies it as its `-g` gain; sfizz output is scaled by `gain / 0.5`, so the default plays both at their natural level.'
+        ),
+    ] = 0.5
     samplerate: Annotated[
         int, Field(description='Sample rate of rendered audio in hertz.')
     ] = 44100
+
+
+class Type(Enum):
+    sf2 = 'sf2'
+    sfz = 'sfz'
+
+
+class Source(Enum):
+    local = 'local'
+    download = 'download'
+
+
+class SoundFontInfo(BaseModel):
+    name: Annotated[
+        str,
+        Field(
+            description='The name requests use in `soundfont` and `channel_soundfonts`.'
+        ),
+    ]
+    type: Annotated[
+        Type,
+        Field(
+            description='`sf2` is an SF2 or SF3 file played by FluidSynth; `sfz` is an SFZ library played by sfizz.'
+        ),
+    ]
+    title: str | None = None
+    license: str | None = None
+    homepage: str | None = None
+    source: Annotated[
+        Source,
+        Field(
+            description='`local` is a file in the image or mounted by the operator; `download` is fetched at startup when `AUDIOLLA_SOUNDFONTS_DOWNLOAD` names it.'
+        ),
+    ]
+    installed: Annotated[
+        bool,
+        Field(
+            description="Whether the font's files are present, so requests can use it."
+        ),
+    ]
+    programs: Annotated[
+        list[int] | None,
+        Field(
+            description='For an `sfz` library, the General MIDI programs it has an instrument for. Other programs fall back to the server default.'
+        ),
+    ] = None
+    drums: Annotated[
+        bool | None,
+        Field(
+            description='For an `sfz` library, whether it has a drum kit for channel 9.'
+        ),
+    ] = None
+
+
+class MidiRenderRequest(
+    BaseAudioInputRequest, BaseAudioOutputRequest, MidiRenderSettings
+):
+    pass
 
 
 class MidiScoreNote(BaseModel):
@@ -543,17 +618,8 @@ class MidiComposeRequest(MidiScore, BaseAudioOutputRequest):
     pass
 
 
-class MidiGenerateRequest(MidiScore, BaseAudioOutputRequest):
-    soundfont_path: Annotated[
-        str | None,
-        Field(
-            description='Relative path of a staged SoundFont. Omit to use the bundled SoundFont.'
-        ),
-    ] = None
-    gain: Annotated[float, Field(description='FluidSynth output gain.')] = 0.5
-    samplerate: Annotated[
-        int, Field(description='Sample rate of rendered audio in hertz.')
-    ] = 44100
+class MidiGenerateRequest(MidiScore, BaseAudioOutputRequest, MidiRenderSettings):
+    pass
 
 
 class PatternItem(RootModel[int]):

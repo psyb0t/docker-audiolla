@@ -55,9 +55,13 @@ The server makes HTTP requests on a caller's behalf in three places:
 
 If untrusted callers can reach the API, the last two let them reach your internal network. Keep such callers out with the token and network rules.
 
+The server also downloads the SoundFonts listed in `AUDIOLLA_SOUNDFONTS_DOWNLOAD` at startup. That list is the operator's, not a caller's. Each download comes from the URL in the SoundFont registry and is kept only when its SHA-256 matches the one written there. Archives are unpacked with every member checked to stay inside `/data/soundfonts/<name>`; links and device files in tar archives are refused. The fetch policy does not apply to these downloads, so a registry you write yourself can name any URL.
+
 ## Paths and files
 
 Every staged path is cleaned and must resolve inside `/data/files`. Traversal (`..`), absolute paths after normalization, backslashes, null bytes and symlinks that escape are refused, and reads and deletes refuse symlinks outright ([files](files.md#path-rules)). Writes go to a `.part` file that is renamed into place.
+
+A staged SFZ instrument passed as `soundfont_path` names its own sample files. Before sfizz reads it, the server follows its `#include` files and `#define` values and refuses the request when a `sample`, `default_path` or include resolves outside the staging area or is written as an absolute path.
 
 ## Errors
 
@@ -79,6 +83,7 @@ Ship and keep them accordingly.
 - Base images and the `uv` binary are pinned by digest. Python dependencies are installed from hash-locked files: `uv.lock` for the light dependencies and `requirements-heavy-cpu.txt` or `requirements-heavy-cuda.txt` for the ML stack. New package versions enter only after a seven-day `exclude-newer` window ([pyproject.toml](https://github.com/psyb0t/docker-audiolla/blob/main/pyproject.toml)).
 - CI scans both images for known vulnerabilities with Grype and reports findings to the repository's Security tab without failing the build.
 - Torch 2.5.1 is affected by [CVE-2025-32434](https://github.com/pytorch/pytorch/security/advisories/GHSA-53q9-r3pm-6pq6), which concerns loading untrusted checkpoints. audiolla loads only the model files its engines download from their usual sources. Do not drop checkpoints from elsewhere into `/data/torch_cache`, `/data/uvr_models` or `/data/hf`.
+- sfizz is built from its release tarball and MuseScore General is downloaded at build time, both checked against a pinned SHA-256.
 - matchering and pedalboard are GPL v3. Self-hosting is fine; distributing the image as a product needs a GPL compliance review. [THIRD_PARTY.md](https://github.com/psyb0t/docker-audiolla/blob/main/THIRD_PARTY.md) lists the bundled third-party components.
 
 ## Reporting a problem

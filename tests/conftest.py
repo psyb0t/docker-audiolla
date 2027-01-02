@@ -16,3 +16,8 @@ if _SRC.is_dir() and str(_SRC) not in sys.path:
 _engines_json = _ROOT / "engines.json"
 if _engines_json.exists():
     os.environ.setdefault("AUDIOLLA_ENGINES_FILE", str(_engines_json))
+
+# The shipped SoundFont registry, so server.py loads it as the image does.
+_soundfonts_json = _ROOT / "soundfonts.json"
+if _soundfonts_json.exists():
+    os.environ.setdefault("AUDIOLLA_SOUNDFONTS_FILE", str(_soundfonts_json))

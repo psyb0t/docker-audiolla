@@ -98,4 +98,12 @@ print('[entrypoint] prefetch done', flush=True)
         ;;
 esac
 
+# SoundFonts listed in soundfonts.json with a url are fetched into
+# ${AUDIOLLA_DATA_DIR}/soundfonts when AUDIOLLA_SOUNDFONTS_DOWNLOAD names them
+# (or says "all"). Installed ones are kept, so a restart downloads nothing.
+if [ -n "${AUDIOLLA_SOUNDFONTS_DOWNLOAD:-}" ]; then
+    echo "[entrypoint] soundfonts to download: ${AUDIOLLA_SOUNDFONTS_DOWNLOAD}"
+    python3 -m audiolla.soundfonts download
+fi
+
 exec python3 -m audiolla

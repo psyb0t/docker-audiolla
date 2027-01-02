@@ -59,6 +59,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from . import __version__, config
 from . import files as files_mod
+from . import soundfonts as soundfonts_mod
 from .file_retention import FileRetention, FileRetentionMiddleware
 from .audio import (
     SUPPORTED_OUTPUT_FORMATS,
@@ -286,6 +287,8 @@ ENGINES = isolate_models(build_engines(REGISTRY, DEVICE), DEVICE, _workers)
 from .presets import load_presets as _load_presets  # noqa: E402, PLC0415
 
 PRESETS = _load_presets(config.PRESETS_DIR)
+# Load and check soundfonts.json now, so a bad registry stops startup.
+soundfonts_mod.registry()
 
 
 async def _idle_sweeper() -> None:
@@ -700,6 +703,12 @@ def list_engines() -> dict[str, Any]:
     return {"object": "list", "data": data}
 
 
+@app.get("/v1/soundfonts")
+def list_soundfonts() -> dict[str, Any]:
+    """The SoundFont registry, with which fonts are installed and the default."""
+    return soundfonts_mod.listing()
+
+
 # ── /v1/catalog — endpoint catalog grouped by category ──────────────────────
 
 
@@ -801,7 +810,8 @@ _CATALOG_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("POST", "/v1/midi/compose", "JSON spec → MIDI file"),
         ("POST", "/v1/midi/inspect", "MIDI → JSON structure"),
         ("POST", "/v1/midi/transform", "Quantize/transpose/re-tempo/channel filter"),
-        ("POST", "/v1/midi/render", "MIDI → audio via fluidsynth"),
+        ("POST", "/v1/midi/render", "MIDI → audio via fluidsynth (SF2) or sfizz (SFZ)"),
+        ("GET",  "/v1/soundfonts", "List named SoundFonts, installed state and default"),
         ("POST", "/v1/midi/quantize", "Snap to rhythmic grid"),
         ("POST", "/v1/midi/humanize", "Add timing/velocity jitter"),
         ("POST", "/v1/midi/drum", "Step-sequencer spec → GM drum MIDI"),
@@ -1844,6 +1854,7 @@ async def midi_render(req: MidiRenderRequest) -> Response:
             detail="midi-render engine missing render()",
         )
 
+    channel_soundfonts = _channel_soundfonts(req.channel_soundfonts)
     raw, filename = await resolve_input(
         file=file,
         file_path=file_path,
@@ -1855,6 +1866,8 @@ async def midi_render(req: MidiRenderRequest) -> Response:
             raw,
             filename,
             soundfont_path=soundfont_path,
+            soundfont=req.soundfont,
+            channel_soundfonts=channel_soundfonts,
             output_format=output_format,
             gain=gain,
             samplerate=samplerate,
@@ -1871,9 +1884,26 @@ async def midi_render(req: MidiRenderRequest) -> Response:
         extra_json={
             "engine": engine_slug,
             "output_format": output_format,
+            "soundfont": _soundfont_label(req.soundfont, soundfont_path),
             "soundfont_path": soundfont_path,
         },
     )
+
+
+def _channel_soundfonts(raw: dict[str, str] | None) -> dict[int, str]:
+    """channel_soundfonts with its channel keys checked and made integers."""
+    try:
+        return soundfonts_mod.channel_map(raw)
+    except soundfonts_mod.SoundFontError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _soundfont_label(soundfont: str | None, soundfont_path: str | None) -> str | None:
+    """The registry name that played the unassigned channels, for the response."""
+    if soundfont or soundfont_path:
+        return soundfont
+    default = soundfonts_mod.default_font()
+    return default.name if default else None
 
 
 # ── /v1/midi/generate — compose + render in one call ────────────────────────
@@ -1895,7 +1925,12 @@ async def midi_generate(req: MidiGenerateRequest) -> Response:
             detail="midi-compose and midi-render must both be configured",
         )
 
-    result: dict[str, Any] = {"engine": "midi-generate", "output_format": output_format}
+    channel_soundfonts = _channel_soundfonts(req.channel_soundfonts)
+    result: dict[str, Any] = {
+        "engine": "midi-generate",
+        "output_format": output_format,
+        "soundfont": _soundfont_label(req.soundfont, req.soundfont_path),
+    }
 
     async def _produce() -> bytes:
         midi_bytes = await compose_eng.compose(spec)
@@ -1904,6 +1939,8 @@ async def midi_generate(req: MidiGenerateRequest) -> Response:
             midi_bytes,
             "composed.mid",
             soundfont_path=req.soundfont_path,
+            soundfont=req.soundfont,
+            channel_soundfonts=channel_soundfonts,
             output_format=output_format,
             gain=req.gain,
             samplerate=req.samplerate,

@@ -44,6 +44,7 @@ from mcp.server.fastmcp import FastMCP
 
 from . import config, fetch
 from . import files as files_mod
+from . import soundfonts as soundfonts_mod
 import asyncio
 
 from .audio import (
@@ -720,22 +721,34 @@ def build_mcp_server(
         )
 
     @mcp.tool()
+    async def list_soundfonts() -> dict[str, Any]:
+        """List the SoundFonts `midi_render` and `midi_generate` can use by
+        name: type (`sf2` plays in fluidsynth, `sfz` in sfizz), license,
+        whether it is installed, the programs an SFZ library covers, and the
+        default."""
+        return soundfonts_mod.listing()
+
+    @mcp.tool()
     async def midi_render(
         file_path: str | None = None,
         file_url: str | None = None,
+        soundfont: str | None = None,
         soundfont_path: str | None = None,
+        channel_soundfonts: dict[str, str] | None = None,
         output_format: str = "wav",
         gain: float = 0.5,
         samplerate: int = 44100,
         output_path: str | None = None,
         output_url: str | None = None,
     ) -> dict[str, Any]:
-        """Render a MIDI file to audio via fluidsynth + SoundFont.
+        """Render a MIDI file to audio with fluidsynth (SF2) or sfizz (SFZ).
 
         Provide exactly one of `file_path` (staged MIDI) or `file_url`
-        (remote MIDI — subject to fetch policy). `soundfont_path`
-        optionally overrides the server's default SoundFont with a
-        staged ``.sf2``. Writes audio to `output_path` xor `output_url`; response `{path,size,...}`
+        (remote MIDI, subject to fetch policy). `soundfont` names a font
+        from `list_soundfonts`; `soundfont_path` is a staged ``.sf2``,
+        ``.sf3`` or ``.sfz`` instead (not both). `channel_soundfonts` maps
+        MIDI channels "0"-"15" to font names for single channels. Writes
+        audio to `output_path` xor `output_url`; response `{path,size,...}`
         or `{url,size,...}`.
         """
         raw, name = await _load_input(file_path, file_url)
@@ -747,6 +760,8 @@ def build_mcp_server(
                 raw,
                 name,
                 soundfont_path=soundfont_path,
+                soundfont=soundfont,
+                channel_soundfonts=soundfonts_mod.channel_map(channel_soundfonts),
                 output_format=output_format,
                 gain=gain,
                 samplerate=samplerate,
@@ -758,7 +773,9 @@ def build_mcp_server(
     @mcp.tool()
     async def midi_generate(
         spec: dict[str, Any],
+        soundfont: str | None = None,
         soundfont_path: str | None = None,
+        channel_soundfonts: dict[str, str] | None = None,
         output_format: str = "wav",
         gain: float = 0.5,
         samplerate: int = 44100,
@@ -766,7 +783,8 @@ def build_mcp_server(
         output_url: str | None = None,
     ) -> dict[str, Any]:
         """Compose AND render a song spec in one call — JSON in, audio
-        out. Convenience wrapper around midi_compose + midi_render."""
+        out. Convenience wrapper around midi_compose + midi_render, with
+        the same `soundfont`, `soundfont_path` and `channel_soundfonts`."""
         compose_eng = engines.get("midi-compose")
         render_eng = engines.get("midi-render")
         if compose_eng is None or render_eng is None:
@@ -777,6 +795,8 @@ def build_mcp_server(
                 midi,
                 "composed.mid",
                 soundfont_path=soundfont_path,
+                soundfont=soundfont,
+                channel_soundfonts=soundfonts_mod.channel_map(channel_soundfonts),
                 output_format=output_format,
                 gain=gain,
                 samplerate=samplerate,

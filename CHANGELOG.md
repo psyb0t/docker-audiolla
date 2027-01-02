@@ -5,6 +5,19 @@ From v1.0.0 onward the REST API is stable — breaking changes will be major
 bumps and called out explicitly; minor bumps are additive, patch bumps are
 docs / build / fixes only.
 
+## v4.1.0. 2027-01-02
+
+MIDI renders can use more instruments: named SoundFonts from a registry file, SFZ sample libraries played as they are by the sfizz player, a different font for each MIDI channel, and four more fonts the server downloads at startup when asked. The default SoundFont is now MuseScore General, so a render that names no font sounds different from v4.0.1. Pass `"soundfont": "fluidr3-gm"` to keep the old sound.
+
+- `POST /v1/midi/render`, `/v1/midi/generate` and their MCP tools take `soundfont`, a name from the registry, and `channel_soundfonts`, a map from MIDI channel (`"0"` to `"15"`, drums on `"9"`) to a name. `soundfont_path` also takes a staged `.sfz` file. The response names the font that played the unassigned channels in `soundfont`.
+- When a render needs more than one font or any SFZ instrument, the server splits the MIDI file by channel and program, renders each part in fluidsynth or sfizz at the same time, and mixes them. An SFZ library plays the General MIDI programs it lists; other programs and missing drums fall back to the default font.
+- New `GET /v1/soundfonts` and MCP tool `list_soundfonts`: every named font with its type, license, homepage, whether it is installed, the programs an SFZ library covers, and the default.
+- The SoundFont registry is `soundfonts.json`, shipped at `/app/soundfonts.json`. Mount your own and set `AUDIOLLA_SOUNDFONTS_FILE` to add fonts. Each entry has a `type` (`sf2` or `sfz`) and a local `path` or a `url` with its SHA-256. A bad entry stops startup.
+- In both images: MuseScore General (MIT, the new default), FluidR3_GM, and the sfizz 1.2.3 `sfizz_render` player (BSD-2-Clause).
+- Set `AUDIOLLA_SOUNDFONTS_DOWNLOAD` to names or `all` to download GeneralUser GS (32 MB), VS Chamber Orchestra 2 CE (2.3 GB, orchestra and drum kit), Sonatina Symphonic Orchestra (1.4 GB, orchestra and choir) and Salamander Grand Piano (750 MB) into `/data/soundfonts` at startup. Each is checked against its pinned SHA-256 and kept across restarts on a persistent `/data`. A failed download is logged and the server still starts.
+- New `AUDIOLLA_DEFAULT_SOUNDFONT` picks the default by name. `AUDIOLLA_SOUNDFONT` still works as a path to a default font; the images no longer set it.
+- A staged SFZ file is refused when a sample, `default_path` or `#include` resolves outside the staging area.
+
 ## v4.0.1. 2027-01-02
 
 `POST /v1/audio/sing` and the `sing` MCP tool take word times straight from a transcriber. A transcriber often puts the first word of a cut line slightly before the cut, at a negative time, and the request was refused with a 422.

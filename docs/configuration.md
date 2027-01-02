@@ -25,7 +25,10 @@ Durations accept plain seconds (`600`, `0.5`) or Go-style strings (`10m`, `1h30m
 | `AUDIOLLA_SWEEPER_INTERVAL` | `60` | Duration between idle-engine and staged-file cleanup checks. Must be greater than zero. |
 | `AUDIOLLA_LOAD_TIMEOUT` | `300` | Parsed and validated as a duration, but nothing in the current code enforces it. |
 | `AUDIOLLA_PRESETS_DIR` | `/app/presets` | Directory of preset YAML files loaded at startup. See [presets](workflows.md). |
-| `AUDIOLLA_SOUNDFONT` | empty in code; `/usr/share/sounds/sf2/FluidR3_GM.sf2` in both images | Default SoundFont for MIDI rendering. A request can pass a staged `soundfont_path` instead. |
+| `AUDIOLLA_SOUNDFONTS_FILE` | `/app/soundfonts.json` | SoundFont registry to load. See [SoundFonts](midi.md#soundfonts). A file that does not exist at the default path means no named fonts; a path you set that does not exist stops startup, and so does a bad entry. |
+| `AUDIOLLA_DEFAULT_SOUNDFONT` | empty (the registry's `default`, `musescore-general` in both images) | Registry name that plays when a request names no SoundFont. A name not in the registry stops startup. |
+| `AUDIOLLA_SOUNDFONTS_DOWNLOAD` | empty (none) | Comma-separated registry names to download into `<data dir>/soundfonts` at startup, or `all` for every entry with a `url`. Installed fonts are kept. An unknown name, or a name with a local `path`, stops startup; a failed download is logged and startup goes on. |
+| `AUDIOLLA_SOUNDFONT` | empty | Path of a SoundFont file to use as the default instead of a registry entry. `AUDIOLLA_DEFAULT_SOUNDFONT` wins when both are set. The images no longer set it. |
 | `AUDIOLLA_UVR_MODELS_DIR` | `<data dir>/uvr_models` | Where UVR models are cached. |
 | `AUDIOLLA_ENABLE_NONCOMMERCIAL` | empty (off) | `1`, `true`, `yes` or `on` lets the MusicGen engines load their CC-BY-NC weights. Without it they refuse. |
 
@@ -33,7 +36,7 @@ Durations accept plain seconds (`600`, `0.5`) or Go-style strings (`10m`, `1h30m
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `AUDIOLLA_DATA_DIR` | `/data` | Root for the staging area (`files/`), `models/` and the UVR cache. |
+| `AUDIOLLA_DATA_DIR` | `/data` | Root for the staging area (`files/`), `models/`, the UVR cache and downloaded SoundFonts (`soundfonts/`). |
 | `AUDIOLLA_FILES_TTL` | `24h` (86400 seconds) | Staged files older than this, measured from the last write, are deleted. `0` disables deletion. Must be finite and not negative. See [retention](files.md#retention). |
 | `AUDIOLLA_MAX_UPLOAD_BYTES` | `209715200` (200 MiB) | Cap on a `PUT /v1/files` body, a staged input, a fetched `file_url` body and a staged output. |
 

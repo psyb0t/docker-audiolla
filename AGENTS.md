@@ -10,9 +10,9 @@ The project rules live in `.agents/rules/`, one file per topic. They are authori
 
 ## What it is
 
-audiolla is a self-hosted audio production API in one Docker image: stem separation, restoration, mastering, effects, MIR analysis, speech tools, MIDI transcription, composition and rendering, and text-to-audio generation, behind 96 REST routes and an 84-tool MCP endpoint on port 8000.
+audiolla is a self-hosted audio production API in one Docker image: stem separation, restoration, mastering, effects, MIR analysis, speech tools, MIDI transcription, composition and rendering, and text-to-audio generation, behind 97 REST routes and an 85-tool MCP endpoint on port 8000.
 
-It wraps many open-source audio tools (Demucs, UVR through audio-separator, matchering, pedalboard, librosa, SoX, ffmpeg, basic-pitch, DeepFilterNet, silero-vad, pyannote, AST, CLAP, fluidsynth, diffusers and transformers generators) behind one JSON API, loads models lazily, unloads them when idle, and ships as a CPU image and a CUDA image. The user documentation is the GitHub Pages site built from `docs/`.
+It wraps many open-source audio tools (Demucs, UVR through audio-separator, matchering, pedalboard, librosa, SoX, ffmpeg, basic-pitch, DeepFilterNet, silero-vad, pyannote, AST, CLAP, fluidsynth, sfizz, diffusers and transformers generators) behind one JSON API, loads models lazily, unloads them when idle, and ships as a CPU image and a CUDA image. The user documentation is the GitHub Pages site built from `docs/`.
 
 ## Architecture
 
@@ -25,9 +25,10 @@ It wraps many open-source audio tools (Demucs, UVR through audio-separator, matc
 - **Outbound URLs.** `src/audiolla/fetch.py` applies `AUDIOLLA_FETCH_MODE` (default `disabled`), host lists, scheme list, private-address checks, manual redirects and the size cap to `file_url` and `output_url`.
 - **Jobs.** `src/audiolla/jobs.py` keeps an in-memory `JOB_QUEUE`; `async_job: true` returns 202 with `job_id`, and jobs that supply `webhook_url` post their result on completion. `AUDIOLLA_JOB_MAX_CONCURRENT` caps concurrent jobs.
 - **Presets and pipelines.** `src/audiolla/pipeline.py` holds the 24-op table used by `/v1/pipeline`, `/v1/presets/{name}` and their MCP tools; `src/audiolla/presets.py` loads `presets/*.yaml` from `AUDIOLLA_PRESETS_DIR`.
-- **MCP.** `src/audiolla/mcp_server.py` builds a stateless FastMCP server (`build_mcp_server(engines=..., registry=..., presets=...)`) with 84 tools, mounted at `/v1/mcp`.
+- **MCP.** `src/audiolla/mcp_server.py` builds a stateless FastMCP server (`build_mcp_server(engines=..., registry=..., presets=...)`) with 85 tools, mounted at `/v1/mcp`.
+- **SoundFonts.** `src/audiolla/soundfonts.py` loads the SoundFont registry (`AUDIOLLA_SOUNDFONTS_FILE`, default `/app/soundfonts.json`) once, checks it and the settings that name entries, and downloads the entries in `AUDIOLLA_SOUNDFONTS_DOWNLOAD` into `/data/soundfonts` (`python3 -m audiolla.soundfonts download`, run by the entrypoint). `midi-render` plays `sf2` entries with fluidsynth and `sfz` entries with `sfizz_render`; when a render needs more than one SF2 font or any SFZ instrument, `src/audiolla/midi_channels.py` splits the MIDI file per player run and the engine mixes the parts.
 - **Auth.** `BearerAuthMiddleware` (`src/audiolla/auth.py`) checks one optional token (`AUDIOLLA_AUTH_TOKEN`) for every route including `/v1/mcp`; `/healthz` and `OPTIONS` are exempt.
-- **Entrypoint.** `entrypoint.sh` mirrors `HF_TOKEN` and `HUGGINGFACE_TOKEN`, creates `/data` directories, applies `AUDIOLLA_MODEL_DOWNLOAD`, then starts the server. The default fetches enabled Demucs checkpoints into `TORCH_HOME=/data/torch_cache`.
+- **Entrypoint.** `entrypoint.sh` mirrors `HF_TOKEN` and `HUGGINGFACE_TOKEN`, creates `/data` directories, applies `AUDIOLLA_MODEL_DOWNLOAD`, downloads the SoundFonts named in `AUDIOLLA_SOUNDFONTS_DOWNLOAD`, then starts the server. The default fetches enabled Demucs checkpoints into `TORCH_HOME=/data/torch_cache`.
 - **Agent integrations.** `.agents/skills/audiolla/` is the agent skill; `.agents/plugins/audiolla/` is the OpenClaw plugin, a Node launcher for `mcp-remote` against `$AUDIOLLA_URL/v1/mcp`; `.agents/.claude-plugin/` and `.agents/.codex-plugin/` hold the plugin manifests; `server.json` is the MCP Registry entry; `glama.json` is the Glama maintainer claim.
 
 Data flow:
@@ -46,7 +47,7 @@ client -> MCP slash rewrite -> request log -> bearer auth -> retention lease -> 
 
 - Language: Python 3.12 in every image (`requires-python = ">=3.10,<3.13"` in `pyproject.toml`).
 - Framework: FastAPI and uvicorn, pydantic v2, the `mcp` SDK (FastMCP), httpx, mido, mutagen.
-- ML and DSP: Torch 2.5.1 with torchaudio, Demucs, audio-separator (UVR), matchering, pedalboard, librosa, pyloudnorm, pysox, noisereduce, DeepFilterNet, basic-pitch (ONNX), silero-vad, pyannote.audio, transformers and diffusers. System tools: ffmpeg, sox, fluidsynth with FluidR3_GM, chromaprint `fpcalc`.
+- ML and DSP: Torch 2.5.1 with torchaudio, Demucs, audio-separator (UVR), matchering, pedalboard, librosa, pyloudnorm, pysox, noisereduce, DeepFilterNet, basic-pitch (ONNX), silero-vad, pyannote.audio, transformers and diffusers. System tools: ffmpeg, sox, fluidsynth, sfizz 1.2.3 (`sfizz_render`, built from source in a build stage of each Dockerfile), the MuseScore General and FluidR3_GM SoundFonts, chromaprint `fpcalc`.
 - Packaging: hatchling; light dependencies in `uv.lock`, the ML stack in hash-locked `requirements-heavy-cpu.txt` and `requirements-heavy-cuda.txt`.
 - Deploy: `psyb0t/audiolla:<tag>` (CPU, `Dockerfile`) and `psyb0t/audiolla:<tag>-cuda` (`Dockerfile.cuda`), both `linux/amd64`, built on Torchbase images pinned by digest. No compose file ships.
 - CI: GitHub Actions through `psyb0t/reusable-github-workflows` at `@master`.
@@ -56,7 +57,9 @@ client -> MCP slash rewrite -> request log -> bearer auth -> retention lease -> 
 | Path | What it owns |
 | --- | --- |
 | `src/audiolla/server.py` | FastAPI app, all REST routes, middleware, sweepers, `_CATALOG_GROUPS`, `_evict_siblings`, `_run_with_optional_job`, MCP mount. |
-| `src/audiolla/mcp_server.py` | FastMCP server and its 84 tools. |
+| `src/audiolla/mcp_server.py` | FastMCP server and its 85 tools. |
+| `src/audiolla/soundfonts.py`, `midi_channels.py` | SoundFont registry, startup downloads, staged SFZ path checks; per-player MIDI split for `midi-render`. |
+| `soundfonts.json` | SoundFont registry shipped in both images at `/app/soundfonts.json`. |
 | `src/audiolla/schema/_generated.py` | Generated from `openapi.yaml` by `make generate`. Never hand-edit. |
 | `src/audiolla/schema/__init__.py` | Hand-written re-export layer, alias-to-subclass fixups, `validate_input_xor`, `validate_multi_input_xor`, `validate_output_xor`, `url_to_str`, `format_value`. |
 | `src/audiolla/config.py` | All `AUDIOLLA_*` settings parsed at import, `_VALID_EXECUTORS`, `load_registry()`. |

@@ -1,0 +1,118 @@
+{
+  "default": "musescore-general",
+  "soundfonts": {
+    "musescore-general": {
+      "type": "sf2",
+      "title": "MuseScore General 0.2",
+      "license": "MIT",
+      "homepage": "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/",
+      "path": "/usr/share/sounds/sf2/MuseScore_General.sf2"
+    },
+    "fluidr3-gm": {
+      "type": "sf2",
+      "title": "Fluid R3 General MIDI",
+      "license": "MIT",
+      "homepage": "https://packages.debian.org/bookworm/fluid-soundfont-gm",
+      "path": "/usr/share/sounds/sf2/FluidR3_GM.sf2"
+    },
+    "generaluser-gs": {
+      "type": "sf2",
+      "title": "GeneralUser GS 2.0.3",
+      "license": "GeneralUser GS License v2.0",
+      "homepage": "https://github.com/mrbumpy409/GeneralUser-GS",
+      "url": "https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/684543d5e5efaef08d02be50dcda8d552478fa60/GeneralUser-GS.sf2",
+      "sha256": "9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe"
+    },
+    "vsco2-ce": {
+      "type": "sfz",
+      "title": "VS Chamber Orchestra 2 Community Edition",
+      "license": "CC0-1.0",
+      "homepage": "https://github.com/sgossner/VSCO-2-CE",
+      "url": "https://github.com/sgossner/VSCO-2-CE/archive/6dd651d55dde97fd4028699be9d4481f26917891.tar.gz",
+      "sha256": "bbd116c767cccc48778c43d79568fd19ee1c48d748444792ae95a944d54dac74",
+      "programs": {
+        "0-1": "UprightPiano.sfz",
+        "9": "Glockenspiel.sfz",
+        "12": "Marimba.sfz",
+        "13": "Xylophone.sfz",
+        "14": "TubularBells.sfz",
+        "19": "OrganLoud.sfz",
+        "20": "OrganQuiet.sfz",
+        "40": "SViolinVib.sfz",
+        "41": "ViolaEnsSusVib.sfz",
+        "42": "CelloEnsSusVib.sfz",
+        "43": "ContrabassSusVB.sfz",
+        "44": "ViolinEnsTrem.sfz",
+        "45": "ViolinEnsPizz.sfz",
+        "46": "Harp.sfz",
+        "47": "Timpani.sfz",
+        "48": "ViolinEnsSusVib.sfz",
+        "49": "ViolinEnsSusVib-Quiet.sfz",
+        "56": "TrumpetSusVib.sfz",
+        "57": "TromboneSus.sfz",
+        "58": "TubaSus.sfz",
+        "59": "TrumpetStraightMuteSus.sfz",
+        "60": "FHornSus.sfz",
+        "68": "OboeSusVib.sfz",
+        "70": "BassoonSus.sfz",
+        "71": "ClarinetSus.sfz",
+        "72": "PiccoloSus.sfz",
+        "73": "FluteSusVib.sfz"
+      },
+      "drums": "GM-StylePerc.sfz"
+    },
+    "sonatina": {
+      "type": "sfz",
+      "title": "Sonatina Symphonic Orchestra",
+      "license": "CC Sampling Plus 1.0",
+      "homepage": "https://github.com/peastman/sso",
+      "url": "https://github.com/peastman/sso/archive/825e240ee518103e11903c49f42983914ed713cc.tar.gz",
+      "sha256": "91f044bc559e0a56c2a8e86d8b22fd9f4de38720e2f6aca82fd1e16345b9c666",
+      "programs": {
+        "0-1": "Sonatina Symphonic Orchestra/Grand Piano/Grand Piano.sfz",
+        "6": "Sonatina Symphonic Orchestra/Harpsichord/Harpsichord 8'.sfz",
+        "8": "Sonatina Symphonic Orchestra/Percussion/Celeste.sfz",
+        "9": "Sonatina Symphonic Orchestra/Percussion/Glockenspiel.sfz",
+        "11": "Sonatina Symphonic Orchestra/Percussion/Vibraphone.sfz",
+        "12": "Sonatina Symphonic Orchestra/Percussion/Marimba Hits.sfz",
+        "13": "Sonatina Symphonic Orchestra/Percussion/Xylophone.sfz",
+        "14": "Sonatina Symphonic Orchestra/Percussion/Chimes.sfz",
+        "19": "Sonatina Symphonic Orchestra/Organ/Organ All Stops.sfz",
+        "40": "Sonatina Symphonic Orchestra/Strings - Performance/Violin Solo 1 Sustain.sfz",
+        "41": "Sonatina Symphonic Orchestra/Strings - Performance/Viola Solo Sustain.sfz",
+        "42": "Sonatina Symphonic Orchestra/Strings - Performance/Cello Solo Sustain.sfz",
+        "43": "Sonatina Symphonic Orchestra/Strings - Performance/Bass Solo Sustain.sfz",
+        "44": "Sonatina Symphonic Orchestra/Strings - Performance/All Strings Tremolo.sfz",
+        "45": "Sonatina Symphonic Orchestra/Strings - Performance/All Strings Pizzicato.sfz",
+        "46": "Sonatina Symphonic Orchestra/Concert Harp.sfz",
+        "47": "Sonatina Symphonic Orchestra/Percussion/Timpani.sfz",
+        "48": "Sonatina Symphonic Orchestra/Strings - Performance/All Strings Sustain.sfz",
+        "49": "Sonatina Symphonic Orchestra/Strings - Performance/1st Violins Sustain.sfz",
+        "52": "Sonatina Symphonic Orchestra/Chorus - Performance/Mixed Chorus.sfz",
+        "53": "Sonatina Symphonic Orchestra/Chorus - Performance/Large Chorus.sfz",
+        "56": "Sonatina Symphonic Orchestra/Brass - Performance/Trumpet Solo Sustain.sfz",
+        "57": "Sonatina Symphonic Orchestra/Brass - Performance/Tenor Trombone Solo Sustain.sfz",
+        "58": "Sonatina Symphonic Orchestra/Brass - Performance/Tuba Sustain.sfz",
+        "60": "Sonatina Symphonic Orchestra/Brass - Performance/Horn Solo Sustain.sfz",
+        "61": "Sonatina Symphonic Orchestra/Brass - Performance/All Brass Sustain.sfz",
+        "68": "Sonatina Symphonic Orchestra/Woodwinds - Performance/Oboe Solo Sustain.sfz",
+        "69": "Sonatina Symphonic Orchestra/Woodwinds - Performance/Cor Anglais Solo Sustain.sfz",
+        "70": "Sonatina Symphonic Orchestra/Woodwinds - Performance/Bassoon Solo Sustain.sfz",
+        "71": "Sonatina Symphonic Orchestra/Woodwinds - Performance/Clarinet Solo Sustain.sfz",
+        "72": "Sonatina Symphonic Orchestra/Woodwinds - Performance/Piccolo Solo Sustain.sfz",
+        "73": "Sonatina Symphonic Orchestra/Woodwinds - Performance/Flute Solo 1 Sustain.sfz"
+      }
+    },
+    "salamander-piano": {
+      "type": "sfz",
+      "title": "Salamander Grand Piano V3",
+      "license": "CC-BY-3.0",
+      "homepage": "https://github.com/sfzinstruments/SalamanderGrandPiano",
+      "url": "https://github.com/sfzinstruments/SalamanderGrandPiano/archive/3382bf9496bba2486f5ab0de55a264d1dfc38404.tar.gz",
+      "sha256": "f36bef84632067387909ba03064daee6e81afdea3f93526c4ee56a22e12613ba",
+      "programs": {
+        "0-7": "Salamander Grand Piano V3.sfz"
+      }
+    }
+  }
+}

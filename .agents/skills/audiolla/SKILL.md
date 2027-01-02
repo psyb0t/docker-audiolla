@@ -1,6 +1,6 @@
 ---
 name: audiolla
-description: HTTP/MCP client for a user-deployed audiolla audio-production server. Use ONLY when the user has explicitly named audiolla AND provided AUDIOLLA_URL (or has it set in the environment). Capabilities: stem separation (Demucs / MDX / BS-Roformer), mastering (matchering reference / pedalboard preset chain), MIR analysis (BPM, key, LUFS, spectral features, beat grid, onset detection, melody contour, structural segmentation via librosa), DSP transforms (gain, EQ, compand, reverb, pitch, tempo via SoX), loudness measurement and normalization, generic effects chains (full pedalboard catalog as ordered chain), multiband compression (LR4 crossovers), transient shaping, sidechain ducking, de-essing, mid/side encode-decode, parametric EQ, panning, stereo width, silence detection and trimming, audio repair (declip + dehum), clip detection, harmonic/percussive separation, time-stretch and pitch-shift, BPM/key matching, pitch correction (auto-tune), beat slicing, audio thumbnail extraction, convolution reverb, static PNG spectrogram/waveform and 8-mode animated MP4/WebM video (ffmpeg), Chromaprint acoustic fingerprinting, AudioSet tagging, CLAP audio embeddings + similarity + zero-shot classification, ID3/Vorbis/FLAC metadata read/write, MIDI composition from JSON spec, MIDI inspection, MIDI transformation (transpose/quantize/tempo/channel-filter), MIDI quantize and humanize, drum pattern generation, MIDI rendering via fluidsynth, polyphonic audio-to-MIDI transcription (Spotify basic-pitch ONNX), chords-to-MIDI conversion, AI audio restoration (de-reverb, de-echo, AI de-noise via UVR/audio-separator), DSP noise reduction, neural speech/vocal enhancement (DeepFilterNet DF3), voice activity detection (silero-vad), speaker diarization (pyannote 3.1), voice glitch detection for text-to-speech output (alpha, pitch jumps), DJ prep (BPM + key + Camelot + LUFS in one call), loop-point detection, curated server-side workflow presets (master-for-spotify, podcast-cleanup, vocal-cleanup) and ad-hoc op pipelines that chain multiple operations server-side. v1.0.0 API is JSON-everywhere: every audio endpoint takes a JSON body; raw bytes go in only through `PUT /v1/files/{path}`. Audio I/O supports two input modes (`file_path` referencing a pre-staged file under FILES_DIR, xor `file_url`, only when the operator has enabled AUDIOLLA_FETCH_MODE) and two output modes (`output_path` writing back to staging, xor `output_url` PUTing to a presigned URL). Audio-producing endpoints return JSON describing where the result landed. Audiolla only fetches/uploads to URLs when the operator has explicitly enabled AUDIOLLA_FETCH_MODE. If a request returns "URL fetch/upload is disabled", do NOT try to bypass it. Do not use this skill for generic audio-processing questions or for users who haven't named audiolla.
+description: HTTP/MCP client for a user-deployed audiolla audio-production server. Use ONLY when the user has explicitly named audiolla AND provided AUDIOLLA_URL (or has it set in the environment). Capabilities: stem separation (Demucs / MDX / BS-Roformer), mastering (matchering reference / pedalboard preset chain), MIR analysis (BPM, key, LUFS, spectral features, beat grid, onset detection, melody contour, structural segmentation via librosa), DSP transforms (gain, EQ, compand, reverb, pitch, tempo via SoX), loudness measurement and normalization, generic effects chains (full pedalboard catalog as ordered chain), multiband compression (LR4 crossovers), transient shaping, sidechain ducking, de-essing, mid/side encode-decode, parametric EQ, panning, stereo width, silence detection and trimming, audio repair (declip + dehum), clip detection, harmonic/percussive separation, time-stretch and pitch-shift, BPM/key matching, pitch correction (auto-tune), beat slicing, audio thumbnail extraction, convolution reverb, static PNG spectrogram/waveform and 8-mode animated MP4/WebM video (ffmpeg), Chromaprint acoustic fingerprinting, AudioSet tagging, CLAP audio embeddings + similarity + zero-shot classification, ID3/Vorbis/FLAC metadata read/write, MIDI composition from JSON spec, MIDI inspection, MIDI transformation (transpose/quantize/tempo/channel-filter), MIDI quantize and humanize, drum pattern generation, MIDI rendering through named SF2 (fluidsynth) and SFZ (sfizz) SoundFonts, per channel, polyphonic audio-to-MIDI transcription (Spotify basic-pitch ONNX), chords-to-MIDI conversion, AI audio restoration (de-reverb, de-echo, AI de-noise via UVR/audio-separator), DSP noise reduction, neural speech/vocal enhancement (DeepFilterNet DF3), voice activity detection (silero-vad), speaker diarization (pyannote 3.1), voice glitch detection for text-to-speech output (alpha, pitch jumps), DJ prep (BPM + key + Camelot + LUFS in one call), loop-point detection, curated server-side workflow presets (master-for-spotify, podcast-cleanup, vocal-cleanup) and ad-hoc op pipelines that chain multiple operations server-side. v1.0.0 API is JSON-everywhere: every audio endpoint takes a JSON body; raw bytes go in only through `PUT /v1/files/{path}`. Audio I/O supports two input modes (`file_path` referencing a pre-staged file under FILES_DIR, xor `file_url`, only when the operator has enabled AUDIOLLA_FETCH_MODE) and two output modes (`output_path` writing back to staging, xor `output_url` PUTing to a presigned URL). Audio-producing endpoints return JSON describing where the result landed. Audiolla only fetches/uploads to URLs when the operator has explicitly enabled AUDIOLLA_FETCH_MODE. If a request returns "URL fetch/upload is disabled", do NOT try to bypass it. Do not use this skill for generic audio-processing questions or for users who haven't named audiolla.
 compatibility: Requires curl and a running audiolla instance (Docker image psyb0t/audiolla:latest or :latest-cuda). AUDIOLLA_URL env var must be set by the user (default http://localhost:8000). AUDIOLLA_AUTH_TOKEN required only when the server has AUDIOLLA_AUTH_TOKEN configured; obtain from the AUDIOLLA_AUTH_TOKEN env var or by asking the user, never read tokens from repo files autonomously.
 metadata:
   author: psyb0t
@@ -15,7 +15,7 @@ For installation and setup, see [references/setup.md](references/setup.md).
 
 ## Authoritative endpoint reference: `GET /v1/catalog`
 
-This skill documents the most common patterns. `GET /v1/catalog` returns the endpoints grouped into 18 categories (including `generate`). It is a hand-maintained list and leaves a few routes out (`/v1/audio/transform`, `/v1/audio/convert`, `/v1/midi/generate`), so for the complete API (96 REST routes, every field) use `GET /openapi.json` on the server or the reference at https://psyb0t.github.io/docker-audiolla/api/. The server is the source of truth; this file is a curated reference.
+This skill documents the most common patterns. `GET /v1/catalog` returns the endpoints grouped into 18 categories (including `generate`). It is a hand-maintained list and leaves a few routes out (`/v1/audio/transform`, `/v1/audio/convert`, `/v1/midi/generate`), so for the complete API (97 REST routes, every field) use `GET /openapi.json` on the server or the reference at https://psyb0t.github.io/docker-audiolla/api/. The server is the source of truth; this file is a curated reference.
 
 ```bash
 # List every endpoint grouped by category
@@ -131,7 +131,7 @@ Status codes follow REST conventions:
 | `sox-transform` | SoX DSP chain | gain, EQ, compand, reverb, pitch, tempo, rate, channels, trim, pad |
 | `fx-chain` | Arbitrary pedalboard chain | full pedalboard catalog as `[{type, params}, ...]` — backs `/v1/audio/fx`. VST3 / AU / external-plugin classes deliberately blocked |
 | `midi-compose` | JSON → MIDI; inspect/transform | song-spec transcoder + MIDI reader/editor; backs `/v1/midi/{compose,inspect,transform,generate}` |
-| `midi-render` | MIDI → audio | fluidsynth + FluidR3_GM SoundFont (GM patches 0-127, drum kit on channel 9) |
+| `midi-render` | MIDI → audio | fluidsynth (SF2/SF3) and sfizz (SFZ) with the named SoundFonts from `GET /v1/soundfonts`; MuseScore General by default (GM patches 0-127, drum kit on channel 9) |
 | `silence-detect` | Silence detection + trimming | ffmpeg `silencedetect`; backs `/v1/audio/silence` |
 | `ffmpeg-render` | Spectrogram / waveform / video | static PNG + 8-mode animated MP4/WebM; backs `/v1/audio/visualize/image/{spectrogram,waveform}` + `/v1/audio/visualize/video/{mode}` |
 | `audio-fingerprint` | Chromaprint fingerprint | `fpcalc` subprocess; backs `/v1/audio/fingerprint` |
@@ -661,7 +661,13 @@ Supplying both `keep_channels` and `drop_channels` returns 400.
 
 ### MIDI rendering (`/v1/midi/render`)
 
-Synthesise MIDI to audio via fluidsynth. Default SoundFont is FluidR3_GM (bundled in the prod image). Override per-request with a staged `.sf2`.
+Synthesise MIDI to audio. SF2/SF3 fonts play in fluidsynth, SFZ libraries in sfizz. Default SoundFont is MuseScore General (bundled in the prod images, with FluidR3_GM). `GET /v1/soundfonts` lists every name the server accepts, whether it is installed, the GM programs each SFZ library covers, and the default. The downloadable ones (`generaluser-gs`, `vsco2-ce` orchestra with drum kit, `sonatina` orchestra and choir, `salamander-piano`) are installed only when the operator lists them in `AUDIOLLA_SOUNDFONTS_DOWNLOAD`.
+
+- `soundfont`: a registry name for every channel.
+- `soundfont_path`: a staged `.sf2`, `.sf3` or `.sfz` instead (not both). Stage an SFZ file with its samples; samples outside staging are refused.
+- `channel_soundfonts`: `{"<channel 0-15>": "<name>"}` for single channels, on top. Channel 9 is drums.
+
+An SFZ library plays only the programs it lists; other programs and missing drums fall back to the server default.
 
 ```bash
 # Render a staged MIDI to staged audio
@@ -669,6 +675,12 @@ curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
   -H 'Content-Type: application/json' \
   $AUDIOLLA_URL/v1/midi/render \
   -d '{"file_path":"midi/song.mid","output_format":"wav","output_path":"audio/song.wav"}'
+
+# Strings on channel 1 from VSCO 2, piano on channel 0 from Salamander, the rest from the default
+curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
+  -H 'Content-Type: application/json' \
+  $AUDIOLLA_URL/v1/midi/render \
+  -d '{"file_path":"midi/song.mid","channel_soundfonts":{"0":"salamander-piano","1":"vsco2-ce"},"output_path":"audio/song.wav"}'
 
 # Render with a custom SoundFont (stage it first)
 curl -X PUT -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
@@ -681,11 +693,11 @@ curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
   -d '{"file_path":"midi/song.mid","soundfont_path":"sf/orchestral.sf2","output_format":"flac","gain":0.3,"samplerate":48000,"output_path":"audio/orch.flac"}'
 ```
 
-`gain` range `[0.0, 5.0]` — default `0.5` is calibrated to avoid clipping on percussive MIDI. `samplerate` must be 22050 / 44100 / 48000 / 88200 / 96000.
+`gain` range `[0.0, 5.0]`. The default `0.5` is calibrated to avoid clipping on percussive MIDI; sfizz output is scaled by `gain / 0.5`. `samplerate` must be 22050 / 44100 / 48000 / 88200 / 96000. The response names the registry font that played the unassigned channels in `soundfont`.
 
 ### MIDI generate (`/v1/midi/generate`)
 
-One-shot compose + render. The body is the same song spec as `/v1/midi/compose` (no wrapper), with `output_path` or `output_url`, `output_format` (default `wav`), `soundfont_path`, `gain` (default 0.5) and `samplerate` (default 44100) next to it. `async_job: true` queues it.
+One-shot compose + render. The body is the same song spec as `/v1/midi/compose` (no wrapper), with `output_path` or `output_url`, `output_format` (default `wav`), `soundfont`, `soundfont_path`, `channel_soundfonts`, `gain` (default 0.5) and `samplerate` (default 44100) next to it. Give tracks their own `channel` to play each with its own font through `channel_soundfonts`. `async_job: true` queues it.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
@@ -824,8 +836,9 @@ The table below is a curated subset; the server exposes 84 MCP tools total (one 
 | `midi_compose` | `spec` (song JSON), `output_path` or `output_url` | `{path, size}` or `{url, size}` |
 | `midi_inspect` | `file_path` or `file_url` (MIDI) | `{type, ticks_per_beat, tempo_changes, tracks, ...}` |
 | `midi_transform` | `file_path` or `file_url` (MIDI), `transpose_semitones`, `tempo_bpm`, `quantize`, `keep_channels`, `drop_channels`, `output_url` only (no `output_path` on this tool) | `{url, size, ...}` |
-| `midi_render` | `file_path` or `file_url` (MIDI), `soundfont_path`, `gain`, `samplerate`, `output_format`, `output_path` or `output_url` | `{path, size}` or `{url, size}` |
-| `midi_generate` | `spec`, `soundfont_path`, `gain`, `samplerate`, `output_format`, `output_path` or `output_url` | `{path, size, midi_size}` or `{url, size, midi_size}` |
+| `list_soundfonts` | _(none)_ | `{default, soundfonts: [{name, type, title, license, homepage, source, installed, programs, drums}]}` |
+| `midi_render` | `file_path` or `file_url` (MIDI), `soundfont`, `soundfont_path`, `channel_soundfonts`, `gain`, `samplerate`, `output_format`, `output_path` or `output_url` | `{path, size}` or `{url, size}` |
+| `midi_generate` | `spec`, `soundfont`, `soundfont_path`, `channel_soundfonts`, `gain`, `samplerate`, `output_format`, `output_path` or `output_url` | `{path, size, midi_size}` or `{url, size, midi_size}` |
 | `restore` | `file_path` or `file_url`, `engine` (default `uvr-dereverb`; also `uvr-deecho`, `uvr-denoise`), `aggressive` (uvr-deecho only), `output_format`, `output_url` only (no `output_path` on this tool — inline base64 is not returned either; `output_url` is required) | `{url, size, engine, aggressive, output_format}` |
 | `denoise` | `file_path` or `file_url`, `engine`, `output_format`, `output_path` or `output_url` | `{path, size, engine, output_format}` or `{url, size, engine, output_format}` — thin shim over `restore`/`noise_reduce` |
 | `audio_to_midi` | `file_path` or `file_url`, `engine`, `onset_threshold`, `frame_threshold`, `minimum_note_length_ms`, `minimum_frequency`, `maximum_frequency`, `multiple_pitch_bends`, `melodia_trick`, `output_path` or `output_url` | `{path, size, engine}` or `{url, size, engine}` |

@@ -176,10 +176,29 @@ FETCH_ALLOW_PRIVATE: bool = _bool_env("AUDIOLLA_FETCH_ALLOW_PRIVATE", False)
 FETCH_MAX_REDIRECTS: int = _int_env("AUDIOLLA_FETCH_MAX_REDIRECTS", 5)
 
 
-# ── Default SoundFont for /v1/midi/render ────────────────────────────────────
-# Empty/unset = midi-render is unconfigured and reports as such at startup.
-# Prod images ship FluidR3_GM at /usr/share/sounds/sf2/FluidR3_GM.sf2 via the
-# fluid-soundfont-gm Debian package.
+# ── SoundFonts for /v1/midi/render and /v1/midi/generate ─────────────────────
+# The registry lists every named SoundFont (SF2 for fluidsynth, SFZ for
+# sfizz). The images ship /app/soundfonts.json; a missing file at the default
+# path means an empty registry, a missing file the operator named is an error.
+_SOUNDFONTS_FILE_RAW: str = os.environ.get("AUDIOLLA_SOUNDFONTS_FILE", "").strip()
+SOUNDFONTS_FILE_EXPLICIT: bool = bool(_SOUNDFONTS_FILE_RAW)
+SOUNDFONTS_FILE: Path = Path(_SOUNDFONTS_FILE_RAW or "/app/soundfonts.json").resolve()
+if SOUNDFONTS_FILE_EXPLICIT and not SOUNDFONTS_FILE.is_file():
+    raise ValueError(f"AUDIOLLA_SOUNDFONTS_FILE={_SOUNDFONTS_FILE_RAW!r} is not a file")
+
+# Name of the registry entry used when a request names no SoundFont. Empty
+# means the registry's own "default". Checked against the registry at startup.
+DEFAULT_SOUNDFONT: str = os.environ.get("AUDIOLLA_DEFAULT_SOUNDFONT", "").strip()
+
+# Registry entries to download at startup: names, or "all". Empty: none.
+SOUNDFONTS_DOWNLOAD: list[str] = _list_env("AUDIOLLA_SOUNDFONTS_DOWNLOAD")
+
+# Downloaded SoundFonts live here, one directory per registry name.
+SOUNDFONTS_DIR: Path = DATA_DIR / "soundfonts"
+
+# Path of a SoundFont file to use as the default instead of a registry entry.
+# Kept for configurations written before the registry; AUDIOLLA_DEFAULT_SOUNDFONT
+# wins when both are set.
 SOUNDFONT_PATH: str = os.environ.get("AUDIOLLA_SOUNDFONT", "").strip()
 
 HUGGINGFACE_TOKEN: str = os.environ.get("HUGGINGFACE_TOKEN", "")

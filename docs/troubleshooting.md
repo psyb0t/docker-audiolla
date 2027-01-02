@@ -28,8 +28,17 @@ audiolla checks its configuration before it serves anything and exits on a bad v
 | `engines.json not found at <path>` | `AUDIOLLA_ENGINES_FILE` points at a missing file. |
 | `<path>: engine '<slug>' executor='<x>' must be one of [...]` | A custom registry uses an executor audiolla does not have. See [registry format](engines.md#registry-format). |
 | `AUDIOLLA_ENABLED_ENGINES references unknown slug(s) [...]` | Same as the entrypoint message, raised by the server when `entrypoint.sh` was bypassed. |
+| `AUDIOLLA_SOUNDFONTS_FILE='...' is not a file` | The SoundFont registry you set does not exist. Mount it or fix the path. |
+| `<path>: soundfont '<name>': ...` | An entry in the SoundFont registry breaks the [format](midi.md#soundfonts). The rest of the message names the key, for example `give exactly one of 'path' or 'url'` or `a 'url' entry needs 'sha256' as 64 lowercase hex digits`. |
+| `<path>: 'default' '<name>' is not a soundfont in the file` | The registry's `default` names no entry. |
+| `AUDIOLLA_DEFAULT_SOUNDFONT='<name>' is not in <path>; known: [...]` | Use a name from the registry. |
+| `AUDIOLLA_SOUNDFONTS_DOWNLOAD names '<name>', which is not in <path>; known: [...]` | Typo in the download list, or the font is missing from your own registry. |
+| `AUDIOLLA_SOUNDFONTS_DOWNLOAD names '<name>', which has a local 'path' and nothing to download` | Only entries with a `url` download. Remove the name. |
+| `AUDIOLLA_SOUNDFONTS_DOWNLOAD: 'all' cannot be combined with names` | Use `all` on its own, or list the names. |
 
 A Demucs download failure does not stop startup. It logs `[entrypoint] WARN: demucs <variant> prefetch failed: ...` and the first separation with that engine tries again.
+
+A SoundFont download failure does not stop startup either. It logs `soundfont download failed` with the font's name and the cause (`sha256 mismatch: expected ..., got ...` when the upstream file changed), and the font lists as `installed: false`. The next start tries again.
 
 ## Requests fail
 
@@ -55,6 +64,13 @@ A Demucs download failure does not stop startup. It logs `[entrypoint] WARN: dem
 | 400 `HUGGINGFACE_TOKEN env var is required for pyannote diarization` | Set `HF_TOKEN` or `HUGGINGFACE_TOKEN` and accept the model terms on huggingface.co. |
 | 400 `<slug>: weights are CC-BY-NC-licensed. Set AUDIOLLA_ENABLE_NONCOMMERCIAL=1 ...` | MusicGen needs the opt-in. Read the license first. |
 | 400 `target_lufs must be in [-70.0, -0.1], got ...` | Loudness target out of range. |
+| 400 `unknown soundfont '<name>'; known: [...]` | A MIDI `soundfont` or `channel_soundfonts` name is not in the registry. List them with `GET /v1/soundfonts`. |
+| 400 `soundfont '<name>' is not downloaded; add it to AUDIOLLA_SOUNDFONTS_DOWNLOAD and restart the server` | The font is in the registry but this server has not downloaded it. |
+| 400 `soundfont '<name>' has no instrument for program <p> on channel <c>` or `has no drum kit for channel 10` | An SFZ library does not cover that program and the default font could not play it either. Map the channel to another font in `channel_soundfonts`. |
+| 400 `channel_soundfonts: key '<key>' must be a MIDI channel 0-15` | Use channel numbers counted from 0; drums are `"9"`. |
+| 400 `give soundfont or soundfont_path, not both` | Send one of the two. |
+| 400 `no default SoundFont configured; set AUDIOLLA_DEFAULT_SOUNDFONT or pass soundfont or soundfont_path on the request` | A custom registry has no `default` and none was set. |
+| 400 `soundfont_path '<path>': SFZ sample '<path>' points outside the staging area` | A staged SFZ file refers to a sample outside staging, or by an absolute path. Stage the samples beside it and use relative paths. |
 | 400 `word <n> starts at <s> s, after the recording ends at <s> s` | A [sing](editing.md#sing-a-spoken-recording) word time is past the end of the take. Check the times come from this recording. |
 | 400 `word <n> starts at <s> s, before word <n> at <s> s; send the words in the order they are spoken` | Sort the sing `words` by `start_sec`. |
 | 400 `found no voiced speech in the recording between pitch_floor_hz (...) and pitch_ceiling_hz (...)` | The take is silent, noise, or a voice outside the tracked range. Widen the range for a very low or high voice. |
