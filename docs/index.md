@@ -43,7 +43,7 @@ docker run --rm -it --gpus all \
 | Master, compress, EQ, pan, add reverb or effects | [Mastering, dynamics and effects](mastering-and-effects.md) |
 | Get BPM, key, chords, loudness, tags, embeddings | [Analysis](analysis.md) |
 | Enhance speech, detect voice, find speakers | [Speech](speech.md) |
-| Trim, mix, concat, stretch, pitch, convert, tag, visualize | [Editing, time and pitch](editing.md) |
+| Trim, mix, concat, stretch, pitch, sing, convert, tag, visualize | [Editing, time and pitch](editing.md) |
 | Generate music or sound effects from a prompt | [Music and SFX generation](generation.md) |
 | Transcribe audio to MIDI, compose, render MIDI | [MIDI](midi.md) |
 | Chain steps server-side or run many ops at once | [Presets, pipelines and batch](workflows.md) |

@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: audiolla
-  version: "3.3.0"
+  version: "3.4.0"
   description: |
     Self-hosted audio-production REST + MCP API. Stem separation,
     restoration, mastering, MIR analysis, DSP transforms, loudness,
@@ -824,6 +824,140 @@ components:
               description: "Pitch shift in semitones. Positive values raise the pitch."
               type: number
               default: 0.0
+
+    AudioSingRequest:
+      allOf:
+        - $ref: "#/components/schemas/BaseAudioInputRequest"
+        - $ref: "#/components/schemas/BaseAudioOutputRequest"
+        - type: object
+          required: [bpm, words]
+          properties:
+            bpm:
+              description: "Tempo of the tune in beats per minute. Note lengths are counted in beats at this tempo."
+              type: number
+              minimum: 20
+              maximum: 400
+            words:
+              description: "The words of the recording in the order they are spoken, each with where it is in the recording and the notes it is sung on. The output holds only these words, back to back; anything in the recording outside them is left out."
+              type: array
+              minItems: 1
+              maxItems: 2000
+              items:
+                $ref: "#/components/schemas/AudioSingWord"
+            tail_beats:
+              description: "Silence added after the last note, in beats."
+              type: number
+              minimum: 0
+              maximum: 64
+              default: 0
+            glide_sec:
+              description: "Time the voice takes to slide from one note to the next, in seconds. Zero jumps straight to the new note."
+              type: number
+              minimum: 0
+              maximum: 0.5
+              default: 0.07
+            vibrato_hz:
+              description: "Vibrato speed on held notes, in cycles per second."
+              type: number
+              minimum: 0
+              maximum: 12
+              default: 5.4
+            vibrato_cents:
+              description: "Vibrato depth: how far the pitch swings above and below the note, in cents (hundredths of a semitone). Zero turns vibrato off."
+              type: number
+              minimum: 0
+              maximum: 200
+              default: 32
+            vibrato_after_sec:
+              description: "How long a note is held before vibrato starts, in seconds. Vibrato then fades in over 0.3 seconds."
+              type: number
+              minimum: 0
+              maximum: 5
+              default: 0.28
+            hard_tune:
+              description: "Jump between notes instantly with no vibrato, for the hard auto-tune effect. Overrides glide_sec and vibrato_cents."
+              type: boolean
+              default: false
+            pitch_floor_hz:
+              description: "Lowest voice pitch tracked in the recording, in hertz. Must be below pitch_ceiling_hz."
+              type: number
+              minimum: 30
+              maximum: 500
+              default: 70
+            pitch_ceiling_hz:
+              description: "Highest voice pitch tracked in the recording, in hertz."
+              type: number
+              minimum: 100
+              maximum: 1500
+              default: 330
+
+    AudioSingWord:
+      type: object
+      required: [start_sec, end_sec, notes]
+      properties:
+        text:
+          description: "The word, returned unchanged in the response so sung timings can be matched to it."
+          type: string
+          default: ""
+        start_sec:
+          description: "Where the word starts in the recording, in seconds."
+          type: number
+          minimum: 0
+        end_sec:
+          description: "Where the word ends in the recording, in seconds. Must be after start_sec."
+          type: number
+          minimum: 0
+        notes:
+          description: "The notes the word is sung on, in order; one per syllable, or several for a melisma."
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/AudioSingNote"
+
+    AudioSingNote:
+      type: object
+      required: [pitch, beats]
+      properties:
+        pitch:
+          description: "The note as a MIDI note number, where 60 is middle C and 69 is A at 440 Hz. Fractions are allowed for notes between semitones."
+          type: number
+          minimum: 12
+          maximum: 108
+        beats:
+          description: "How long the note lasts, in beats."
+          type: number
+          exclusiveMinimum: 0
+          maximum: 64
+
+    AudioSungWord:
+      type: object
+      required: [text, start_sec, end_sec]
+      properties:
+        text: { type: string, description: "The word as sent in the request." }
+        start_sec: { type: number, description: "Where the word starts in the sung output, in seconds." }
+        end_sec: { type: number, description: "Where the word ends in the sung output, in seconds." }
+
+    AudioSingResult:
+      type: object
+      required: [duration_sec, words]
+      properties:
+        duration_sec: { type: number, description: "Length of the sung output, in seconds, including tail_beats." }
+        words:
+          description: "Every word with its place in the sung output, in request order."
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioSungWord"
+
+    AudioSingStagedResponse:
+      allOf:
+        - $ref: "#/components/schemas/StagedOutputResponse"
+        - $ref: "#/components/schemas/AudioSingResult"
+
+    AudioSingUrlResponse:
+      allOf:
+        - $ref: "#/components/schemas/UrlOutputResponse"
+        - $ref: "#/components/schemas/AudioSingResult"
 
     AudioTagRequest:
       allOf:
@@ -4072,6 +4206,54 @@ paths:
                 oneOf:
                   - $ref: "#/components/schemas/StagedOutputResponse"
                   - $ref: "#/components/schemas/UrlOutputResponse"
+        "202":
+          description: Async job accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobAcceptedResponse" }
+        "400": { $ref: "#/components/responses/400" }
+        "401": { $ref: "#/components/responses/401" }
+        "404": { $ref: "#/components/responses/404" }
+        "413": { $ref: "#/components/responses/413" }
+        "415": { $ref: "#/components/responses/415" }
+        "422": { $ref: "#/components/responses/422" }
+        "500": { $ref: "#/components/responses/500" }
+
+  /v1/audio/sing:
+    post:
+      tags:
+        - "Audio Transform"
+      summary: "Sing a spoken recording on a tune"
+      operationId: sing
+      description: "Move every word of a spoken recording onto its notes and stretch it to their length, in the voice that spoke it. The voice is cut into its pitch periods and laid back down at the spacing each note needs (PSOLA), so its tone stays its own. Each word's longest voiced part is held on its notes; the consonants around it keep at most 45% of the word's time. Notes glide into each other and get vibrato when held, or jump straight to each note with hard_tune. Send the word times from a transcription of the recording. The response also gives each word's place in the sung output. Works on one voice at a time; background sound or music in the recording confuses the pitch tracking."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudioSingRequest" }
+            example:
+              file_path: uploads/line.wav
+              output_path: out/line-sung.wav
+              bpm: 92
+              words:
+                - text: rain
+                  start_sec: 0.12
+                  end_sec: 0.48
+                  notes: [{ pitch: 67, beats: 1 }]
+                - text: away
+                  start_sec: 0.52
+                  end_sec: 1.05
+                  notes: [{ pitch: 64, beats: 0.5 }, { pitch: 62, beats: 1.5 }]
+              tail_beats: 1
+      responses:
+        "200":
+          description: Sung audio written, with the length and each word's place in it.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AudioSingStagedResponse"
+                  - $ref: "#/components/schemas/AudioSingUrlResponse"
         "202":
           description: Async job accepted.
           content:

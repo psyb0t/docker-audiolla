@@ -1,6 +1,6 @@
 ---
 title: "Editing, time and pitch"
-description: "Trim, mix, concat, fade, loop, split and slice audio, change speed, tempo, pitch and key, write tags, and render spectrograms, waveforms and videos."
+description: "Trim, mix, concat, fade, loop, split and slice audio, change speed, tempo, pitch and key, sing a spoken recording on a tune, write tags, and render spectrograms, waveforms and videos."
 nav_order: 10
 ---
 
@@ -85,6 +85,80 @@ API reference: [Stretch audio](/reference/stretch/).
 Correct a recording that is consistently sharp or flat. This applies one shift to the whole recording.
 
 API reference: [Correct pitch](/reference/pitch-correct/).
+
+## Sing a spoken recording
+
+Turn a spoken take into a sung one, in the same voice. Send the words of the recording with where each one starts and ends, and the notes each is sung on. Every word's longest voiced part, usually its vowel, is held on its notes and stretched to their length; the consonants around it keep at most 45% of the word's time, so they stay crisp. The voice is cut into its pitch periods and laid back down at the spacing each note needs (PSOLA), so its tone stays its own.
+
+Pitches are MIDI note numbers: 60 is middle C, 69 is A at 440 Hz. Note lengths are in beats at `bpm`. A word sung on several notes slides through them, one per syllable or as a melisma.
+
+Word times usually come from a transcription of the take with word timestamps. The output holds only the listed words, back to back, then `tail_beats` of silence; breaths and pauses between them are left out.
+
+```bash
+curl -s http://localhost:8000/v1/audio/sing \
+  -H "Content-Type: application/json" \
+  -d '{
+    "file_path": "uploads/line.wav",
+    "output_path": "out/line-sung.wav",
+    "bpm": 92,
+    "words": [
+      {
+        "text": "rain",
+        "start_sec": 0.12,
+        "end_sec": 0.48,
+        "notes": [
+          {"pitch": 67, "beats": 1}
+        ]
+      },
+      {
+        "text": "away",
+        "start_sec": 0.52,
+        "end_sec": 1.05,
+        "notes": [
+          {"pitch": 64, "beats": 0.5},
+          {"pitch": 62, "beats": 1.5}
+        ]
+      }
+    ],
+    "tail_beats": 1
+  }'
+```
+
+```json
+{
+  "path": "out/line-sung.wav",
+  "size": 125260,
+  "output_format": "wav",
+  "duration_sec": 2.609,
+  "words": [
+    {
+      "text": "rain",
+      "start_sec": 0.0,
+      "end_sec": 0.652
+    },
+    {
+      "text": "away",
+      "start_sec": 0.652,
+      "end_sec": 1.957
+    }
+  ]
+}
+```
+
+The `words` in the response say where each word sits in the sung file, for lip sync or captions.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `glide_sec` | 0.07 | Time the voice takes to slide into the next note. |
+| `vibrato_hz` | 5.4 | Vibrato speed on held notes. |
+| `vibrato_cents` | 32 | Vibrato depth above and below the note, in hundredths of a semitone. 0 turns it off. |
+| `vibrato_after_sec` | 0.28 | How long a note is held before vibrato fades in. |
+| `hard_tune` | false | Jump to each note at once with no vibrato, the hard auto-tune sound. |
+| `pitch_floor_hz`, `pitch_ceiling_hz` | 70, 330 | The range the voice's pitch is tracked in. Raise the ceiling for a high voice. |
+
+It works on one voice with nothing behind it; music or noise in the take confuses the pitch tracking. One request sings at most 600 seconds. It is a plain DSP step with no model and no engine to enable.
+
+API reference: [Sing a spoken recording on a tune](/reference/sing/).
 
 ## BPM match
 

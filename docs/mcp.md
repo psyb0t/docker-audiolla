@@ -1,6 +1,6 @@
 ---
 title: "MCP server"
-description: "The audiolla MCP endpoint at /v1/mcp: transport, auth, client setup, the 83 tools, and how audio output works over MCP."
+description: "The audiolla MCP endpoint at /v1/mcp: transport, auth, client setup, the 84 tools, and how audio output works over MCP."
 nav_order: 18
 ---
 
@@ -63,7 +63,7 @@ Paths go through the same sanitizer as REST (`sanitize_path` and `resolve_under`
 
 ## Tools
 
-The server registers 83 tools. Names and arguments below come from the function signatures in `mcp_server.py`; the server logs the live count at startup (`mcp server initialised: N tools`).
+The server registers 84 tools. Names and arguments below come from the function signatures in `mcp_server.py`; the server logs the live count at startup (`mcp server initialised: N tools`).
 
 ### Discovery, workflows and jobs
 
@@ -131,6 +131,7 @@ See [workflows](workflows.md) and [jobs](jobs.md).
 | `audio_thumbnail` | The most active `duration_sec` segment, with `start_sec` and `end_sec`. `output_url` only. |
 | `stretch` | `tempo_factor` and `pitch_semitones` through the librosa phase vocoder. `output_path` only. |
 | `pitch_correct` | Pulls notes toward the nearest semitone, `strength` 0.0 to 1.0. |
+| `sing` | Sings a spoken recording on given notes: `bpm`, `words` (each with `start_sec`, `end_sec` and `notes` of `pitch` and `beats`), and the glide, vibrato and `hard_tune` settings of [singing](editing.md#sing-a-spoken-recording). Returns the audio plus `duration_sec` and each word's place in the sung output. |
 | `bpm_match` | Detects BPM and stretches to `target_bpm`. |
 | `key_match` | Detects the key and shifts to `target_key`. |
 

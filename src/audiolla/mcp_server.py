@@ -67,10 +67,13 @@ from .glitches import (
     rough_pitch_settings,
 )
 from .schema import (
+    AudioSingRequest,
     AudioVoiceGlitchPitchJumpSettings,
     AudioVoiceGlitchPitchStepSettings,
     AudioVoiceGlitchRoughPitchSettings,
+    format_value,
 )
+from .sing import make_tune, sing_audio
 from pydantic import ValidationError
 
 _log = logging.getLogger("audiolla.mcp")
@@ -1409,6 +1412,81 @@ def build_mcp_server(
             "audio-producing MCP tool requires output_path or output_url; "
             "the raw-base64 response mode was removed in v1.0.0"
         )
+
+    # ── sing — a spoken recording sung on given notes ──────────────────────
+
+    @mcp.tool()
+    async def sing(
+        bpm: float,
+        words: list[dict[str, Any]],
+        file_path: str | None = None,
+        file_url: str | None = None,
+        output_path: str | None = None,
+        output_url: str | None = None,
+        output_format: str = "wav",
+        tail_beats: float = 0.0,
+        glide_sec: float = 0.07,
+        vibrato_hz: float = 5.4,
+        vibrato_cents: float = 32.0,
+        vibrato_after_sec: float = 0.28,
+        hard_tune: bool = False,
+        pitch_floor_hz: float = 70.0,
+        pitch_ceiling_hz: float = 330.0,
+    ) -> dict[str, Any]:
+        """Sing a spoken recording on a tune, in the voice that spoke it. words:
+        the recording's words in spoken order, each {text, start_sec, end_sec,
+        notes: [{pitch, beats}]}, with times in the recording (from a
+        transcription) and pitch as a MIDI note number (60 is middle C). bpm sets
+        how long a beat is. Each word's voiced part is held on its notes; notes
+        glide into each other (glide_sec) and get vibrato when held
+        (vibrato_hz, vibrato_cents, vibrato_after_sec); hard_tune jumps straight
+        to each note with no vibrato. tail_beats adds silence at the end.
+        pitch_floor_hz and pitch_ceiling_hz bound the voice's pitch tracking.
+        One voice with no music behind it works best. Writes audio to
+        output_path xor output_url and returns its path or url, size,
+        duration_sec and each word's start_sec and end_sec in the sung output."""
+        try:
+            checked = AudioSingRequest.model_validate(
+                {
+                    "bpm": bpm,
+                    "words": words,
+                    "output_format": output_format,
+                    "tail_beats": tail_beats,
+                    "glide_sec": glide_sec,
+                    "vibrato_hz": vibrato_hz,
+                    "vibrato_cents": vibrato_cents,
+                    "vibrato_after_sec": vibrato_after_sec,
+                    "hard_tune": hard_tune,
+                    "pitch_floor_hz": pitch_floor_hz,
+                    "pitch_ceiling_hz": pitch_ceiling_hz,
+                }
+            )
+        except ValidationError as exc:
+            raise ValueError(f"invalid sing request: {exc}") from exc
+        if bool(output_path) == bool(output_url):
+            raise ValueError("provide exactly one of: output_path, output_url")
+        fmt = format_value(checked.output_format)
+        try:
+            tune = make_tune(
+                bpm=checked.bpm,
+                words=[word.model_dump() for word in checked.words],
+                tail_beats=checked.tail_beats,
+                glide_sec=checked.glide_sec,
+                vibrato_hz=checked.vibrato_hz,
+                vibrato_cents=checked.vibrato_cents,
+                vibrato_after_sec=checked.vibrato_after_sec,
+                hard_tune=checked.hard_tune,
+                pitch_floor_hz=checked.pitch_floor_hz,
+                pitch_ceiling_hz=checked.pitch_ceiling_hz,
+            )
+        except AudioConversionError as exc:
+            raise ValueError(str(exc)) from exc
+        raw, name = await _load_input(file_path, file_url)
+        try:
+            data, fields = await asyncio.to_thread(sing_audio, raw, name, tune, fmt)
+        except AudioConversionError as exc:
+            raise ValueError(str(exc)) from exc
+        return {**await _emit_audio(data, fmt, output_url, output_path), **fields}
 
     @mcp.tool()
     async def tag(

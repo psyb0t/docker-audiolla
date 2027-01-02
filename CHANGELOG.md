@@ -5,6 +5,16 @@ From v1.0.0 onward the REST API is stable — breaking changes will be major
 bumps and called out explicitly; minor bumps are additive, patch bumps are
 docs / build / fixes only.
 
+## v3.4.0. 2027-01-02
+
+Sing a spoken recording on a tune with `POST /v1/audio/sing` and the `sing` MCP tool. Send the words of the recording with their times and the notes each is sung on; the server moves every word onto its notes and stretches it to their length, in the voice that spoke it. On synthetic speech every sung note landed within 6 hundredths of a semitone of its target.
+
+- Give pitches as MIDI note numbers (60 is middle C) and lengths in beats at `bpm`. A word can span several notes.
+- Notes glide into each other and get vibrato when held, set with `glide_sec`, `vibrato_hz`, `vibrato_cents` and `vibrato_after_sec`. `hard_tune: true` jumps straight to each note with no vibrato.
+- The response returns `duration_sec` and each word's start and end in the sung output, for lip sync and captions.
+- Bad word times, a song over 600 seconds and a recording with no voice in it get a 400 that says what to fix.
+- Queue long songs with `async_job: true`. No engine or new dependency is needed; it runs on numpy and soundfile, which both images already have.
+
 ## v3.3.0. 2026-12-31
 
 The voice glitch finder looks for a third type, `pitch_step`: a loud vowel whose pitch steps up and stays up. It is alpha and built from one real example, which it finds. In planted tests it found 11% of steps of 2.5 semitones, 60% of 3.5 and 75% of 4.5. It flagged none of 257 clean English lines and 7 of 560 lines the same voice spoke in other languages.

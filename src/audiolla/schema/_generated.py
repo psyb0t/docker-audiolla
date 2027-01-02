@@ -661,6 +661,54 @@ class AudioStretchRequest(BaseAudioInputRequest, BaseAudioOutputRequest):
     ] = 0.0
 
 
+class AudioSingNote(BaseModel):
+    pitch: Annotated[
+        float,
+        Field(
+            description='The note as a MIDI note number, where 60 is middle C and 69 is A at 440 Hz. Fractions are allowed for notes between semitones.',
+            ge=12.0,
+            le=108.0,
+        ),
+    ]
+    beats: Annotated[
+        float, Field(description='How long the note lasts, in beats.', gt=0.0, le=64.0)
+    ]
+
+
+class AudioSungWord(BaseModel):
+    text: Annotated[str, Field(description='The word as sent in the request.')]
+    start_sec: Annotated[
+        float,
+        Field(description='Where the word starts in the sung output, in seconds.'),
+    ]
+    end_sec: Annotated[
+        float, Field(description='Where the word ends in the sung output, in seconds.')
+    ]
+
+
+class AudioSingResult(BaseModel):
+    duration_sec: Annotated[
+        float,
+        Field(
+            description='Length of the sung output, in seconds, including tail_beats.'
+        ),
+    ]
+    words: Annotated[
+        list[AudioSungWord],
+        Field(
+            description='Every word with its place in the sung output, in request order.'
+        ),
+    ]
+
+
+class AudioSingStagedResponse(StagedOutputResponse, AudioSingResult):
+    pass
+
+
+class AudioSingUrlResponse(UrlOutputResponse, AudioSingResult):
+    pass
+
+
 class AudioTagRequest(BaseAudioInputRequest):
     top_k: Annotated[
         int,
@@ -1519,6 +1567,36 @@ class AudioLDM2Request(BaseGenerateRequest, BaseAudioOutputRequest):
     ] = 'Low quality.'
 
 
+class AudioSingWord(BaseModel):
+    text: Annotated[
+        str,
+        Field(
+            description='The word, returned unchanged in the response so sung timings can be matched to it.'
+        ),
+    ] = ''
+    start_sec: Annotated[
+        float,
+        Field(
+            description='Where the word starts in the recording, in seconds.', ge=0.0
+        ),
+    ]
+    end_sec: Annotated[
+        float,
+        Field(
+            description='Where the word ends in the recording, in seconds. Must be after start_sec.',
+            ge=0.0,
+        ),
+    ]
+    notes: Annotated[
+        list[AudioSingNote],
+        Field(
+            description='The notes the word is sung on, in order; one per syllable, or several for a melisma.',
+            max_length=32,
+            min_length=1,
+        ),
+    ]
+
+
 class AudioGlitchesVoiceRequest(BaseAudioInputRequest):
     types: Annotated[
         list[str],
@@ -1535,3 +1613,82 @@ class AudioGlitchesVoiceRequest(BaseAudioInputRequest):
             description='Queue the analysis and retrieve the same JSON result from the job status endpoint.'
         ),
     ] = False
+
+
+class AudioSingRequest(BaseAudioInputRequest, BaseAudioOutputRequest):
+    bpm: Annotated[
+        float,
+        Field(
+            description='Tempo of the tune in beats per minute. Note lengths are counted in beats at this tempo.',
+            ge=20.0,
+            le=400.0,
+        ),
+    ]
+    words: Annotated[
+        list[AudioSingWord],
+        Field(
+            description='The words of the recording in the order they are spoken, each with where it is in the recording and the notes it is sung on. The output holds only these words, back to back; anything in the recording outside them is left out.',
+            max_length=2000,
+            min_length=1,
+        ),
+    ]
+    tail_beats: Annotated[
+        float,
+        Field(
+            description='Silence added after the last note, in beats.', ge=0.0, le=64.0
+        ),
+    ] = 0
+    glide_sec: Annotated[
+        float,
+        Field(
+            description='Time the voice takes to slide from one note to the next, in seconds. Zero jumps straight to the new note.',
+            ge=0.0,
+            le=0.5,
+        ),
+    ] = 0.07
+    vibrato_hz: Annotated[
+        float,
+        Field(
+            description='Vibrato speed on held notes, in cycles per second.',
+            ge=0.0,
+            le=12.0,
+        ),
+    ] = 5.4
+    vibrato_cents: Annotated[
+        float,
+        Field(
+            description='Vibrato depth: how far the pitch swings above and below the note, in cents (hundredths of a semitone). Zero turns vibrato off.',
+            ge=0.0,
+            le=200.0,
+        ),
+    ] = 32
+    vibrato_after_sec: Annotated[
+        float,
+        Field(
+            description='How long a note is held before vibrato starts, in seconds. Vibrato then fades in over 0.3 seconds.',
+            ge=0.0,
+            le=5.0,
+        ),
+    ] = 0.28
+    hard_tune: Annotated[
+        bool,
+        Field(
+            description='Jump between notes instantly with no vibrato, for the hard auto-tune effect. Overrides glide_sec and vibrato_cents.'
+        ),
+    ] = False
+    pitch_floor_hz: Annotated[
+        float,
+        Field(
+            description='Lowest voice pitch tracked in the recording, in hertz. Must be below pitch_ceiling_hz.',
+            ge=30.0,
+            le=500.0,
+        ),
+    ] = 70
+    pitch_ceiling_hz: Annotated[
+        float,
+        Field(
+            description='Highest voice pitch tracked in the recording, in hertz.',
+            ge=100.0,
+            le=1500.0,
+        ),
+    ] = 330

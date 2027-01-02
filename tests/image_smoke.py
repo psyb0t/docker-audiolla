@@ -106,6 +106,30 @@ async def main() -> None:
             types = ["pitch_jump", "rough_pitch", "pitch_step"]
             assert glitches.json()["checked"] == types, glitches.text
             assert glitches.json()["glitches"] == [], glitches.text
+            # The 440 Hz tone sung on two notes; this runs the numpy singer.
+            sung = await client.post(
+                "/v1/audio/sing",
+                json={
+                    "file_path": "input.wav",
+                    "output_path": "sung.wav",
+                    "bpm": 120,
+                    "words": [
+                        {
+                            "text": "la",
+                            "start_sec": 0.1,
+                            "end_sec": 0.9,
+                            "notes": [{"pitch": 69, "beats": 1}, {"pitch": 72, "beats": 1}],
+                        }
+                    ],
+                    "pitch_ceiling_hz": 500,
+                },
+            )
+            assert sung.status_code == 200, sung.text
+            assert sung.json()["duration_sec"] == 1.0, sung.text
+            sung_file = await client.get("/v1/files/sung.wav")
+            assert sung_file.status_code == 200, sung_file.text
+            with wave.open(io.BytesIO(sung_file.content), "rb") as wav:
+                assert abs(wav.getnframes() / wav.getframerate() - 1.0) < 0.01
             staged = config.FILES_DIR / "output.wav"
             old = time.time() - config.FILES_TTL_SECONDS - 10
             os.utime(staged, (old, old))
@@ -118,8 +142,8 @@ async def main() -> None:
             assert (await client.get("/healthz")).status_code == 200
     print(
         f"PASS: {device}, matching Torch/Torchaudio, real resampling, upload, "
-        "SoX gain, download, background job, voice glitch search, automatic "
-        "expiration and healthy API"
+        "SoX gain, download, background job, voice glitch search, singing, "
+        "automatic expiration and healthy API"
     )
 
 

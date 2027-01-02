@@ -146,6 +146,7 @@ from .glitches import (
 )
 from .glitches import resolve_types as resolve_glitch_types
 from .input_resolver import resolve_input
+from .sing import SingError, make_tune, sing_audio
 from .schema import (
     AudioAnalyzeRequest,
     AudioBeatSliceRequest,
@@ -198,6 +199,7 @@ from .schema import (
     AudioSidechainDuckRequest,
     AudioSilenceRequest,
     AudioSimilarRequest,
+    AudioSingRequest,
     AudioSpeedRequest,
     AudioSplitRequest,
     AudioStereoFieldRequest,
@@ -728,12 +730,13 @@ _CATALOG_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
     ("mastering", "Reference-matching + chain-preset mastering", [
         ("POST", "/v1/audio/master", "Matchering reference or pedalboard-chain preset"),
     ]),
-    ("time-pitch", "Time-stretch, pitch shift, BPM/key matching", [
+    ("time-pitch", "Time-stretch, pitch shift, BPM/key matching, singing", [
         ("POST", "/v1/audio/stretch", "Independent tempo factor + pitch semitones"),
         ("POST", "/v1/audio/speed", "Playback speed without pitch shift"),
         ("POST", "/v1/audio/bpm-match", "Detect BPM + stretch to target BPM"),
         ("POST", "/v1/audio/key-match", "Detect key + pitch-shift to target key"),
         ("POST", "/v1/audio/pitch-correct", "Snap to nearest semitone (auto-tune)"),
+        ("POST", "/v1/audio/sing", "Sing a spoken recording on given notes (PSOLA)"),
     ]),
     ("editing", "Trim, mix, concat, fade, reverse, loop, split", [
         ("POST", "/v1/audio/trim", "Cut to [start_sec, end_sec)"),
@@ -4871,6 +4874,55 @@ async def pitch_correct_endpoint(req: AudioPitchCorrectRequest) -> Response:
         extra_json={"strength": strength},
         async_job=async_job,
         webhook_url=webhook_url,
+    )
+
+
+# ── /v1/audio/sing — a spoken recording sung on given notes ──────────────────
+
+
+@app.post("/v1/audio/sing")
+async def sing_endpoint(req: AudioSingRequest) -> Response:
+    """Sing a spoken recording on the notes given for each of its words."""
+    validate_input_xor(req.file_path, req.file_url)
+    validate_output_xor(req.output_path, req.output_url, async_job=req.async_job)
+    output_format = format_value(req.output_format)
+    _validate_output_format(output_format)
+    try:
+        tune = make_tune(
+            bpm=req.bpm,
+            words=[word.model_dump() for word in req.words],
+            tail_beats=req.tail_beats,
+            glide_sec=req.glide_sec,
+            vibrato_hz=req.vibrato_hz,
+            vibrato_cents=req.vibrato_cents,
+            vibrato_after_sec=req.vibrato_after_sec,
+            hard_tune=req.hard_tune,
+            pitch_floor_hz=req.pitch_floor_hz,
+            pitch_ceiling_hz=req.pitch_ceiling_hz,
+        )
+    except SingError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    raw, filename = await resolve_input(
+        file=None, file_path=req.file_path, file_url=url_to_str(req.file_url)
+    )
+    result: dict[str, Any] = {}
+
+    async def _produce() -> bytes:
+        data, fields = await asyncio.to_thread(sing_audio, raw, filename, tune, output_format)
+        result.update(fields)
+        return data
+
+    return await _run_with_optional_job(
+        _produce,
+        media_type=content_type_for(output_format),
+        filename=f"sing.{output_format}",
+        job_ext=output_format,
+        endpoint="/v1/audio/sing",
+        output_path=req.output_path,
+        output_url=url_to_str(req.output_url),
+        extra_json=result,
+        async_job=req.async_job,
+        webhook_url=url_to_str(req.webhook_url),
     )
 
 

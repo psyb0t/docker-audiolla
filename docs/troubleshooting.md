@@ -55,6 +55,10 @@ A Demucs download failure does not stop startup. It logs `[entrypoint] WARN: dem
 | 400 `HUGGINGFACE_TOKEN env var is required for pyannote diarization` | Set `HF_TOKEN` or `HUGGINGFACE_TOKEN` and accept the model terms on huggingface.co. |
 | 400 `<slug>: weights are CC-BY-NC-licensed. Set AUDIOLLA_ENABLE_NONCOMMERCIAL=1 ...` | MusicGen needs the opt-in. Read the license first. |
 | 400 `target_lufs must be in [-70.0, -0.1], got ...` | Loudness target out of range. |
+| 400 `word <n> starts at <s> s, after the recording ends at <s> s` | A [sing](editing.md#sing-a-spoken-recording) word time is past the end of the take. Check the times come from this recording. |
+| 400 `word <n> starts at <s> s, before word <n> at <s> s; send the words in the order they are spoken` | Sort the sing `words` by `start_sec`. |
+| 400 `found no voiced speech in the recording between pitch_floor_hz (...) and pitch_ceiling_hz (...)` | The take is silent, noise, or a voice outside the tracked range. Widen the range for a very low or high voice. |
+| 400 `the song lasts <s> s at <bpm> bpm; the most one request sings is 600 s` | Split the song into several requests. |
 | 422 with a list of field errors | The body does not match the schema, for example a string where a number belongs. Check the field in the [API reference](api.md). |
 | 500 `<ExceptionClass>: <message>` | An unexpected error. The traceback is in the log under the same `request_id` as the response's `X-Request-Id` header. |
 

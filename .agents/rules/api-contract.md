@@ -32,7 +32,7 @@ The REST API contract lives in `openapi.yaml`. Period. It is the single source o
 
 The project started spec-first. Over many sessions every new endpoint got hand-coded `Form(...)` parameters in `server.py`, because that is the FastAPI default and the path of least resistance. By the v0.24.0 audit `openapi.yaml` had 17 paths and `server.py` had 90 endpoints: 73 endpoints with no spec coverage. The spec rotted into a stale subset of reality, clients could not trust it, generated SDKs would have missed 80% of the API, and OpenAPI reviews became impossible.
 
-The cleanup (shipped as v1.0.0) backfilled the spec to every route, regenerated the models, moved handlers to `audiolla.schema`, dropped multipart from the audio routes, required `output_path` or `output_url` on audio-producing endpoints and removed base64 audio from MCP responses. Today `openapi.yaml` covers all 95 routes in `server.py`. From then on spec-first is the only way new endpoints get added.
+The cleanup (shipped as v1.0.0) backfilled the spec to every route, regenerated the models, moved handlers to `audiolla.schema`, dropped multipart from the audio routes, required `output_path` or `output_url` on audio-producing endpoints and removed base64 audio from MCP responses. Today `openapi.yaml` covers all 96 routes in `server.py`. From then on spec-first is the only way new endpoints get added.
 
 ## Build infrastructure
 

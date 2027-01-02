@@ -15,7 +15,7 @@ For installation and setup, see [references/setup.md](references/setup.md).
 
 ## Authoritative endpoint reference: `GET /v1/catalog`
 
-This skill documents the most common patterns. `GET /v1/catalog` returns the endpoints grouped into 18 categories (including `generate`). It is a hand-maintained list and leaves a few routes out (`/v1/audio/transform`, `/v1/audio/convert`, `/v1/midi/generate`), so for the complete API (95 REST routes, every field) use `GET /openapi.json` on the server or the reference at https://psyb0t.github.io/docker-audiolla/api/. The server is the source of truth; this file is a curated reference.
+This skill documents the most common patterns. `GET /v1/catalog` returns the endpoints grouped into 18 categories (including `generate`). It is a hand-maintained list and leaves a few routes out (`/v1/audio/transform`, `/v1/audio/convert`, `/v1/midi/generate`), so for the complete API (96 REST routes, every field) use `GET /openapi.json` on the server or the reference at https://psyb0t.github.io/docker-audiolla/api/. The server is the source of truth; this file is a curated reference.
 
 ```bash
 # List every endpoint grouped by category
@@ -790,7 +790,7 @@ audiolla exposes a Model Context Protocol server at `/v1/mcp` using the streamab
 
 The MCP contract mostly mirrors REST: every audio tool requires exactly one of `file_path` or `file_url` for input (same `AUDIOLLA_FETCH_MODE` policy as REST), and most audio-producing tools require exactly one of `output_path` or `output_url` for output, returning either `{path, size, output_format}` or `{url, size, output_format}`. There are narrow exceptions where the MCP transport still returns inline base64 instead of staging — see the `beats`/`melody`/`silence` rows below.
 
-The table below is a curated subset; the server exposes 83 MCP tools total (one per REST endpoint, roughly), including ops like `trim`, `mix`, `concat`, `fade`, `reverse`, `loop`, `speed`, `convert`, `pan`, `eq`, `key_match`, `bpm_match`, `stereo_width`, `mid_side`, `sidechain_duck`, `multiband_compress`, `transient_shaper`, `convolution_reverb`, `deess`, `dj_prep`, `pitch_correct`, `repair_audio`, `find_loop_point`, `chords`, `chords_to_midi`, `vad`, `diarize`, `stretch`, `tag`, `embed`, `classify`, `similar`, `hpss`, `noise_reduce`, `detect_clipping`, `glitches_voice`, `slice_at_beats`, `audio_thumbnail`, `stereo_field`, `midi_quantize`, `midi_humanize`, `drum_pattern`, `generate_music`, `list_presets`, `describe_preset`, `run_preset`, `list_ops`, `run_pipeline_tool`, `audio_metadata`, `info`, and job control (`list_jobs`, `get_job`, `cancel_job`). Each mirrors its REST counterpart's params 1:1 (see the REST reference above for the full param list of each): connect an MCP client and call `list_engines`/introspect the tool list, or check `GET /v1/catalog`, for the authoritative current set.
+The table below is a curated subset; the server exposes 84 MCP tools total (one per REST endpoint, roughly), including ops like `trim`, `mix`, `concat`, `fade`, `reverse`, `loop`, `speed`, `convert`, `pan`, `eq`, `key_match`, `bpm_match`, `stereo_width`, `mid_side`, `sidechain_duck`, `multiband_compress`, `transient_shaper`, `convolution_reverb`, `deess`, `dj_prep`, `pitch_correct`, `sing`, `repair_audio`, `find_loop_point`, `chords`, `chords_to_midi`, `vad`, `diarize`, `stretch`, `tag`, `embed`, `classify`, `similar`, `hpss`, `noise_reduce`, `detect_clipping`, `glitches_voice`, `slice_at_beats`, `audio_thumbnail`, `stereo_field`, `midi_quantize`, `midi_humanize`, `drum_pattern`, `generate_music`, `list_presets`, `describe_preset`, `run_preset`, `list_ops`, `run_pipeline_tool`, `audio_metadata`, `info`, and job control (`list_jobs`, `get_job`, `cancel_job`). Each mirrors its REST counterpart's params 1:1 (see the REST reference above for the full param list of each): connect an MCP client and call `list_engines`/introspect the tool list, or check `GET /v1/catalog`, for the authoritative current set.
 
 | Tool | Inputs | Output |
 |------|--------|--------|
@@ -915,6 +915,34 @@ curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
 ```
 
 JSON params: `types` (list of `pitch_jump`, `rough_pitch`, `pitch_step`; omit for all), `pitch_jump` (optional thresholds, every field defaults: `min_jump_semitones` 3.6, `max_level_dip_db` 6.0, `max_vowel_change_db` 7.5, `max_duration_sec` 0.1, `max_gap_sec` 0.07, `run_split_semitones` 1.2, `min_run_sec` 0.02, `pitch_floor_hz` 65, `pitch_ceiling_hz` 450, `context_periods` 4, `max_context_sec` 0.14, `vowel_lifter` 14, `min_input_sec` 0.5), `rough_pitch` (optional thresholds: `min_duration_sec` 0.1, `min_raise_semitones` 3.9, `max_raise_semitones` 9.2, `max_repeat_strength` 0.65, `min_repeat_strength` 0.22, `max_level_drop_db` 10, `max_gap_sec` 0.04), `pitch_step` (optional thresholds: `min_jump_semitones` 2.5, `min_duration_sec` 0.05, `max_level_dip_db` 6.0, `max_vowel_change_db` 6.0, `max_level_drop_db` 7.0, `max_gap_sec` 0.07, `pitch_floor_hz` 65, `pitch_ceiling_hz` 450, `min_input_sec` 0.5), `async_job`. Returns `duration_sec`, `checked`, `settings` (what each type ran with) and `glitches` sorted by `start_sec`, each with `type`, `start_sec`, `end_sec`, `semitones`, plus `vowel_change_db` for `pitch_jump` and `pitch_step` or `repeat_strength` for `rough_pitch`. A `pitch_step` that starts inside a listed `pitch_jump` or `rough_pitch` is left out, so one glitch is listed once. Unknown types and a lower limit not below its upper limit get 400; out-of-range values get 422. MCP tool: `glitches_voice`.
+
+### Sing a spoken recording (`/v1/audio/sing`)
+
+Moves each word of a spoken take onto its notes and stretches it to their length, in the same voice (PSOLA). Send word times from a transcription of the take; pitches are MIDI note numbers (60 is middle C), lengths are beats at `bpm`. No engine.
+
+```bash
+curl -X POST -H "Authorization: Bearer $AUDIOLLA_AUTH_TOKEN" \
+  -H 'Content-Type: application/json' \
+  $AUDIOLLA_URL/v1/audio/sing \
+  -d '{
+    "file_path": "uploads/line.wav",
+    "output_path": "out/line-sung.wav",
+    "bpm": 92,
+    "words": [
+      {
+        "text": "rain",
+        "start_sec": 0.12,
+        "end_sec": 0.48,
+        "notes": [
+          {"pitch": 67, "beats": 1}
+        ]
+      }
+    ],
+    "tail_beats": 1
+  }'
+```
+
+JSON params: `bpm` (20 to 400), `words` (in spoken order, each `text`, `start_sec`, `end_sec` and `notes`, a list of `{pitch, beats}`), `tail_beats` (0), `glide_sec` (0.07), `vibrato_hz` (5.4), `vibrato_cents` (32), `vibrato_after_sec` (0.28), `hard_tune` (false: true jumps straight to each note with no vibrato), `pitch_floor_hz` (70), `pitch_ceiling_hz` (330), plus the usual output fields. Returns the staged or uploaded file with `duration_sec` and `words`, each word's `start_sec` and `end_sec` in the sung output. Words out of order, an end not after its start, a floor not below the ceiling, a song over 600 seconds, a word past the end of the recording or a take with no voice get 400. One voice with nothing behind it works best. MCP tool: `sing`.
 
 > **Note on UVR model weights:** `uvr-dereverb`, `uvr-deecho`, `uvr-denoise`, `uvr-karaoke`, and `uvr-vocal-bsr` use `.ckpt` / `.pth` model files that are not in the image. audio-separator downloads each one into `AUDIOLLA_UVR_MODELS_DIR` (default `/data/uvr_models`) the first time the engine loads, so the first call to each UVR engine is slow and needs network access from the server.
 
